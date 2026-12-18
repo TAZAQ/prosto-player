@@ -21,7 +21,9 @@ deb=prosto-player_${version}_amd64.deb
 packaging/apt/verify-key.sh "$tag"
 
 mkdir site
-cp packaging/apt/{prosto-player.asc,prosto-player.asc.sig,prosto-player.sources,index.html} downloads/SHA256SUMS site/
+cp packaging/apt/{prosto-player.asc,prosto-player.asc.sig,prosto-player.sources} downloads/SHA256SUMS site/
+cp assets/icon.png website/{style.css,sitemap.xml,player.jpg,*.webp} site/
+sed "s/@VERSION@/$version/g" website/index.html > site/index.html
 cd site
 dist=dists/stable
 index=$dist/main/binary-amd64

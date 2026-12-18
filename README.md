@@ -6,6 +6,7 @@
 <p align="center">Бесплатный плеер для видео и музыки на Windows 11 и Ubuntu. Работает без аккаунта, рекламы и телеметрии.</p>
 
 <p align="center">
+  <a href="https://tazaq.github.io/prosto-player/"><strong>Сайт плеера</strong></a> ·
   <a href="https://github.com/TAZAQ/prosto-player/releases/latest"><strong>Скачать плеер</strong></a>
   · <a href="packaging/apt/README.md">Подключить APT</a>
   · <a href="docs/usage.md">Управление</a>

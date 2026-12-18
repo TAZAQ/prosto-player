@@ -46,8 +46,10 @@ jobs:
           APT_SIGNING_SUBKEY: ${{ secrets.APT_SIGNING_SUBKEY }}
         run: packaging/apt/sign.sh
 
-      - name: Test APT before publication
-        run: tests/apt.sh "file:$PWD/site" "${TAG#v}"
+      - name: Test APT and the website before publication
+        run: |
+          tests/apt.sh "file:$PWD/site" "${TAG#v}"
+          python3 tests/site.py site "${TAG#v}"
 
       - name: Attach the checksum signature
         env:
