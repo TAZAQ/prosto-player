@@ -18,6 +18,12 @@ use std::{
 use video::Aspect;
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    // Set user locales before threads start. GTK must not reset mpv's LC_NUMERIC=C later.
+    unsafe {
+        libc::setlocale(libc::LC_ALL, c"".as_ptr());
+        gtk_sys::gtk_disable_setlocale();
+    }
     if let Err(e) = run() {
         eprintln!("{e}");
         rfd::MessageDialog::new()

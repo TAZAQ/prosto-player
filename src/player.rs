@@ -31,6 +31,7 @@ fn configured() -> mpv_engine::EngineBuilder {
         // Avoid black frames during resize on Mesa llvmpipe with mpv 0.37.
         .property("gpu-dumb-mode", "yes")
         .property("keep-open", "no")
+        .property("hr-seek", "yes")
         .property("hwdec", "auto-copy")
         .property("audio-channels", "stereo")
         .property("volume", "75")

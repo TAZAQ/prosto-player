@@ -1,6 +1,6 @@
 [package]
 name = "prosto-player"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 rust-version = "1.89"
 
@@ -11,6 +11,8 @@ mpv-engine = "0.2.1"
 rfd = { version = "0.16", default-features = false, features = ["gtk3"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+gtk-sys = "0.18"
+libc = "0.2"
 winit = { version = "0.30", default-features = false, features = ["x11"] }
 
 [target.'cfg(windows)'.dependencies]
