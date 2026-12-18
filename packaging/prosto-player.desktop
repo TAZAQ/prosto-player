@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Prosto Player
+GenericName=Media Player
+GenericName[ru]=Медиаплеер
+Exec=prosto-player %F
+Icon=prosto-player
+Terminal=false
+Categories=AudioVideo;Player;
+MimeType=video/mp4;video/x-matroska;video/webm;video/vnd.avi;video/x-msvideo;video/quicktime;video/mpeg;video/mp2t;video/ogg;video/x-theora+ogg;video/x-flv;video/x-m4v;video/x-ms-wmv;video/x-ms-asf;application/vnd.ms-asf;video/3gpp;video/3gpp2;audio/mpeg;audio/mp2;audio/mp4;audio/x-m4a;audio/x-m4b;audio/x-matroska;audio/webm;audio/aac;audio/ac3;audio/vnd.dts;audio/flac;audio/x-ape;audio/x-aiff;audio/x-wav;audio/vnd.wave;audio/x-wavpack;audio/x-ms-wma;audio/ogg;audio/opus;audio/x-opus+ogg;audio/x-vorbis+ogg;audio/x-flac+ogg;audio/x-speex+ogg;application/ogg;audio/x-mpegurl;application/vnd.apple.mpegurl;audio/x-scpls;

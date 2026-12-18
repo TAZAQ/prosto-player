@@ -1,0 +1,54 @@
+# Установка Prosto Player
+
+Оба установщика добавляют плеер в меню приложений и в «Открыть с помощью». Чтобы Enter открывал файл в Prosto Player, один раз выбери его по умолчанию для нужного типа файлов. Установщики сохраняют твой текущий выбор.
+
+## Если плеер уже есть в ~/.local
+
+Если плеер установлен вручную без sudo, запускай **Prosto Player** из меню приложений или командой `prosto-player`. Для этого варианта установка DEB не нужна. Частная копия libmpv и трёх недостающих библиотек хранится вместе с программой и не обновляется через APT.
+
+Для удаления этой версии или перехода на DEB закрой плеер, убери файл `~/.local/bin/prosto-player`, каталог `~/.local/lib/prosto-player` и ярлык `~/.local/share/applications/prosto-player.desktop`. Затем выполни `update-desktop-database ~/.local/share/applications`. Пользовательский ярлык имеет приоритет над системным.
+
+## Ubuntu 24.04
+
+Из корня проекта установи готовый пакет вместе с зависимостями, включая libmpv и библиотеки FFmpeg.
+
+```sh
+sudo apt install --no-install-recommends ./dist/prosto-player_0.1.4_amd64.deb
+```
+
+В [файловом менеджере Ubuntu](https://help.ubuntu.com/stable/ubuntu-help/files-open.html) выбери «Открыть с помощью» → Prosto Player и отметь его как приложение по умолчанию. Для удаления выполни `sudo apt remove prosto-player`.
+
+## Windows 11 x64
+
+Закрой плеер и запусти `dist/prosto-player-0.1.4-windows-x64.exe`. Удалять предыдущую версию перед обновлением не нужно. Автоматической проверки обновлений пока нет.
+
+Установщик работает без прав администратора, кладёт плеер и libmpv в `%LOCALAPPDATA%\Programs\Prosto Player`. Если система сообщает об отсутствии `vulkan-1.dll`, обнови драйвер видеокарты с поддержкой Vulkan.
+
+В [параметрах Windows](https://support.microsoft.com/ru-ru/windows/apps/change-default-apps-in-windows) открой «Приложения» → «Приложения по умолчанию» → Prosto Player. Для удаления закрой плеер и выбери его в разделе «Установленные приложения».
+
+## Сборка установщиков на Ubuntu 24.04
+
+Нужны актуальный стабильный Rust (от 1.89) через rustup и исходники проекта. Запускай команды из корня проекта. Пакеты появятся в `dist/`.
+
+Для Ubuntu выполни
+
+```sh
+sudo apt install build-essential pkg-config libgtk-3-dev libegl-dev libmpv-dev desktop-file-utils
+./packaging/deb.sh
+```
+
+Для Windows x64 выполни
+
+```sh
+sudo apt install gcc-mingw-w64-x86-64 nsis 7zip python3
+rustup target add x86_64-pc-windows-gnu
+python3 packaging/windows.py
+```
+
+Скрипт загружает последнюю [стороннюю сборку libmpv от zhongfly](https://github.com/zhongfly/mpv-winbuild) для x86_64 с пометкой LGPL, сверяет SHA-256 по данным GitHub и распаковывает две библиотеки в `target/windows-libmpv/`. Чтобы повторно собрать с той же версией без запроса к GitHub, укажи `MPV_LIBRARY_DIR` с файлами `libmpv.dll.a` и `libmpv-2.dll`.
+
+```sh
+MPV_LIBRARY_DIR="$PWD/target/windows-libmpv" python3 packaging/windows.py
+```
+
+В установщике 0.1.4 использована сборка `mpv-dev-lgpl-x86_64-20261217-git-af46702b05.7z` с SHA-256 `8731bbbfa08b2359b45eb53579ac22e37c1637cbf1bcdafd10f423db8ff1f61c`. Сам установщик не подписан. Контрольные суммы готовых пакетов лежат в `dist/SHA256SUMS`.
