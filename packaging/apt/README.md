@@ -67,7 +67,7 @@ sudo apt update
 Проверка с изолированным состоянием APT без установки пакетов из корня проекта
 
 ```sh
-./tests/apt.sh https://tazaq.github.io/prosto-player 0.1.6
+./tests/apt.sh https://tazaq.github.io/prosto-player 0.1.7
 ```
 
-Вместо `0.1.6` укажи текущую версию. Подробнее о механизме проверки в [apt-secure](https://manpages.ubuntu.com/manpages/noble/man8/apt-secure.8.html) и [sources.list](https://manpages.ubuntu.com/manpages/noble/man5/sources.list.5.html).
+Вместо `0.1.7` укажи текущую версию. Подробнее о механизме проверки в [apt-secure](https://manpages.ubuntu.com/manpages/noble/man8/apt-secure.8.html) и [sources.list](https://manpages.ubuntu.com/manpages/noble/man5/sources.list.5.html).
