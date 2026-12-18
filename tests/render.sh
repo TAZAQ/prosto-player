@@ -7,6 +7,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=24 -vf drawbox=x=580:y=300:w=120:h=120:c=gray:t=fill -t 15 -c:v libx264 -preset ultrafast "$tmp/movie.mkv"
 localedef --no-archive -i ru_RU -f UTF-8 "$tmp/ru_RU.UTF-8"
+export BROWSER="$tmp/browser"
+printf '%s\n' '#!/bin/sh' 'echo "$1" >> "$XDG_RUNTIME_DIR/links"' > "$BROWSER"
+chmod +x "$BROWSER"
 XDG_RUNTIME_DIR="$tmp" XDG_CONFIG_HOME="$tmp/config" WINIT_X11_SCALE_FACTOR=1 LIBGL_ALWAYS_SOFTWARE=1 timeout 45 xvfb-run -a -s '-screen 0 1600x900x24' sh -eu -c '
     LC_ALL=ru_RU.UTF-8 LOCPATH="$XDG_RUNTIME_DIR" GSETTINGS_BACKEND=memory "$1" "$2" &
     pid=$!
@@ -65,11 +68,13 @@ XDG_RUNTIME_DIR="$tmp" XDG_CONFIG_HOME="$tmp/config" WINIT_X11_SCALE_FACTOR=1 LI
             xdotool key a
         done
     done
-    # Switch to Russian at minimum window size, then check the next launch.
+    # Open About at minimum size, follow both links and switch to Russian.
     xdotool windowsize "$win" 480 300 sleep 0.4
-    for pos in "397 264" "235 188" "235 184"; do
+    for pos in "397 264" "235 192" "258 135" "258 173" "120 38" "235 160" "235 184"; do
         xdotool mousemove --window "$win" $pos sleep 0.2 click 1 sleep 0.2
     done
+    grep -Fxq https://github.com/TAZAQ/prosto-player "$XDG_RUNTIME_DIR/links"
+    grep -Fxq https://github.com/TAZAQ "$XDG_RUNTIME_DIR/links"
     test "$(cat "$XDG_CONFIG_HOME/prosto-player/language")" = ru
     xdotool key Escape windowsize "$win" 1040 610 sleep 0.4
     # Explorer may deliver one selection as concurrent, single-file launches.

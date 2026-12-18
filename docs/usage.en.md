@@ -10,6 +10,10 @@ On Ubuntu 24.04, open the downloaded DEB with the system installer or [set up AP
 
 The interface starts in English. Click the gear and select **Language → Русский** to switch to Russian. Select **Язык → English** to switch back. Prosto Player saves your language on this computer. Other settings and the playlist last until you close the player.
 
+## About
+
+Click the gear and select **About** to see the installed version and license. The project and author links open in your browser.
+
 ## Play files and folders
 
 Drop files or a folder into the window. Playback starts with the first file. If something is already playing, the new items go to the end of the queue. Press **Ctrl+O** to start playing a new selection immediately. Press **L** to see the playlist, add files with **+** or remove entries without deleting files.

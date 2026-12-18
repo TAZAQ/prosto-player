@@ -100,6 +100,7 @@ enum Panel {
     Speed,
     Settings,
     Language,
+    About,
     Aspect,
     Queue,
 }

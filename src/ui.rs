@@ -10,6 +10,7 @@ const ACCENT: Color32 = Color32::from_rgb(255, 0, 51);
 const PANEL: Color32 = Color32::from_black_alpha(244);
 const HOVER: Color32 = Color32::from_gray(28);
 const MENU_WIDTH: f32 = 376.;
+const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
 pub fn setup(ctx: &Context, icon: IconData) -> TextureHandle {
     ctx.set_theme(Theme::Dark);
@@ -91,7 +92,7 @@ enum Row<'a> {
 
 fn menu_row(ui: &mut Ui, glyph: &str, label: &str, end: Row<'_>) -> Response {
     let height = match end {
-        Row::Switch(_) | Row::Submenu(_) => ui.max_rect().height() / 5.,
+        Row::Switch(_) | Row::Submenu(_) => ui.max_rect().height() / 6.,
         Row::Choice(_) | Row::Back => 48.,
     };
     let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
@@ -634,7 +635,7 @@ impl App {
             tr("Settings", "Настройки"),
             matches!(
                 self.panel,
-                Some(Panel::Settings | Panel::Aspect | Panel::Language)
+                Some(Panel::Settings | Panel::Aspect | Panel::Language | Panel::About)
             ),
         ) {
             self.toggle_panel(Panel::Settings);
@@ -655,8 +656,8 @@ impl App {
         let screen = ui.max_rect();
         let height = match panel {
             Panel::Speed => 156.,
-            Panel::Settings => 256.,
-            Panel::Aspect => 208.,
+            Panel::Settings => 304.,
+            Panel::Aspect | Panel::About => 208.,
             Panel::Language => 160.,
             Panel::Queue => (screen.height() - 150.).min(500.),
         }
@@ -735,6 +736,42 @@ impl App {
                 .clicked()
                 {
                     self.panel = Some(Panel::Language);
+                }
+                if menu_row(ui, "ℹ", tr("About", "О плеере"), Row::Submenu(VERSION)).clicked()
+                {
+                    self.panel = Some(Panel::About);
+                }
+            }
+            Panel::About => {
+                if menu_row(ui, "‹", tr("About", "О плеере"), Row::Back).clicked() {
+                    self.panel = Some(Panel::Settings);
+                }
+                ui.add_space(12.);
+                ui.horizontal(|ui| {
+                    ui.add_space(6.);
+                    ui.image((self.logo.id(), vec2(32., 32.)));
+                    ui.label(RichText::new("Prosto Player").size(19.).strong());
+                    ui.label(RichText::new(format!("{VERSION}  ·  MIT")).color(SUB));
+                });
+                ui.add_space(8.);
+                let link_color = Color32::from_rgb(255, 115, 137);
+                for (label, text, url) in [
+                    (
+                        tr("Project", "Проект"),
+                        "TAZAQ/prosto-player ↗",
+                        "https://github.com/TAZAQ/prosto-player",
+                    ),
+                    (
+                        tr("Author", "Автор"),
+                        "Vladislav Chesnov (@TAZAQ) ↗",
+                        "https://github.com/TAZAQ",
+                    ),
+                ] {
+                    ui.horizontal(|ui| {
+                        ui.add_space(12.);
+                        ui.add_sized([72., 38.], Label::new(RichText::new(label).color(SUB)));
+                        ui.hyperlink_to(RichText::new(text).size(14.).color(link_color), url);
+                    });
                 }
             }
             Panel::Language => {
@@ -966,7 +1003,7 @@ fn default_fonts_cover_controls_and_russian() {
     let _ = ctx.run(RawInput::default(), |ctx| {
         ctx.fonts_mut(|fonts| {
             let text = FontId::proportional(18.);
-            for ch in "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя…·×+▶⏸⏮⏭🔊🔉🔇📂⚙☰📌⛶↙↔🎧✔‹›⏱✂".chars() {
+            for ch in "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя…·×+▶⏸⏮⏭🔊🔉🔇📂⚙☰📌⛶↙↔🎧✔‹›⏱✂ℹ↗".chars() {
                 assert!(fonts.has_glyph(&text, ch), "missing {ch}");
             }
             assert!(fonts.has_glyphs(&FontId::monospace(19.), "×−□▢"));
