@@ -109,4 +109,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" release/* --verify-tag --notes-from-tag \
+            --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY#code-signing-policy)" \
             --title "Prosto Player $GITHUB_REF_NAME"

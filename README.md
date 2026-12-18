@@ -17,7 +17,7 @@
 | Ubuntu 24.04 | `amd64.deb` — установи через APT вместе с зависимостями |
 | Linux x64 с установленными библиотеками | `linux-x64.tar.gz` — архив с исполняемым файлом |
 
-Контрольные суммы находятся в `SHA256SUMS`. Промежуточные сборки ветки `main` доступны в [Actions](https://github.com/TAZAQ/prosto-player/actions/workflows/build.yml).
+Контрольные суммы находятся в `SHA256SUMS`. Промежуточные сборки ветки `main` доступны в [Actions](https://github.com/TAZAQ/prosto-player/actions/workflows/build.yml). [Code signing policy](#code-signing-policy) · [Privacy policy](#privacy-policy)
 
 ## Как открыть файлы
 
@@ -77,3 +77,17 @@ cargo test --locked -- --ignored
 ## Заготовка для плагинов
 
 В [src/plugins.rs](src/plugins.rs) есть реестр встроенных источников `SOURCES`. Каждый источник получает `&mut egui::Ui` в панели плейлиста. Он возвращает `None`, пока нет результата, `Some(Ok(paths))` с путями к готовым локальным файлам либо `Some(Err(message))` для сообщения об ошибке. Долгие операции выноси из потока интерфейса и вызывай `ctx.request_repaint()` при завершении. Для подключения добавь функцию в реестр и пересобери плеер. Реестр пуст, загрузчиков и исполнения внешних скриптов нет.
+
+## Code signing policy
+
+The Windows releases through v0.1.5 are unsigned. Prosto Player is seeking approval from the SignPath Foundation. The following credit will apply only to releases signed under this program.
+
+> Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+[@TAZAQ](https://github.com/TAZAQ) is the sole maintainer, committer, reviewer and signing approver. The maintainer reviews external contributions before merging, uses two-factor authentication and will manually approve each signing request after checking its source tag and [GitHub Actions build](.github/workflows/build.yml).
+
+Signing requests will cover only the player and installer built from this repository. The installer and portable ZIP also include an upstream [libmpv DLL](https://github.com/zhongfly/mpv-winbuild), which is outside the scope of our signing requests.
+
+## Privacy policy
+
+Prosto Player has no telemetry or automatic update checks. It does not send files, playback history or personal data to other systems unless explicitly requested by the user. The player uses libmpv to play local media. When another file is opened, its path is passed to the running player over a loopback connection (`127.0.0.1`) on the same computer. The playlist is kept in memory.
