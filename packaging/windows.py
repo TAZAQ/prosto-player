@@ -8,14 +8,17 @@ import re
 import shutil
 import subprocess
 import tomllib
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 TARGET = "x86_64-pc-windows-gnu"
 RELEASES = "https://api.github.com/repos/zhongfly/mpv-winbuild/releases/latest"
 
 
 def fetch_mpv(dest):
-    with urlopen(RELEASES, timeout=30) as response:
+    request = Request(RELEASES)
+    if token := os.environ.pop("MPV_GITHUB_TOKEN", None):
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
+    with urlopen(request, timeout=30) as response:
         release = json.load(response)
     asset = next(a for a in release["assets"] if re.fullmatch(
         r"mpv-dev-lgpl-x86_64-\d{8}-git-[a-f0-9]+\.7z", a["name"]

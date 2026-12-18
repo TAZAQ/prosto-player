@@ -38,13 +38,16 @@ jobs:
         if: matrix.platform == 'ubuntu'
         run: |
           cargo fmt --check
-          cargo test --locked -- --include-ignored
+          # Keep the ffmpeg subprocess from inheriting the IPC test lock at fork.
+          cargo test --locked -- --include-ignored --test-threads=1
           ./tests/render.sh
           ./packaging/deb.sh
           tar -czf dist/prosto-player-linux-x64.tar.gz LICENSE -C target/release prosto-player
 
       - name: Cross-compile and package Windows
         if: matrix.platform == 'windows'
+        env:
+          MPV_GITHUB_TOKEN: ${{ github.token }}
         run: |
           python3 packaging/windows.py
           mkdir dist/portable

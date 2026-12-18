@@ -64,7 +64,7 @@ cargo test --locked
 
 ```sh
 sudo apt install ffmpeg xvfb xauth xdotool imagemagick
-cargo test --locked -- --include-ignored
+cargo test --locked -- --ignored
 ./tests/render.sh
 ```
 
