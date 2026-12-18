@@ -2,7 +2,7 @@
 
 ## Code signing policy
 
-The Windows releases through v0.1.8 have no Authenticode signature. Prosto Player is seeking approval from the SignPath Foundation. The following credit will apply only to releases signed under this program.
+The Windows releases through v0.1.9 have no Authenticode signature. Prosto Player is seeking approval from the SignPath Foundation. The following credit will apply only to releases signed under this program.
 
 > Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
