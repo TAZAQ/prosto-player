@@ -3,6 +3,7 @@ name: Build Prosto Player
 on:
   push:
     branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
 
 permissions:
@@ -21,6 +22,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Check release version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Expected v$version from Cargo.toml, got $GITHUB_REF_NAME"
+            exit 1
+          fi
 
       - name: Install build tools
         run: |
@@ -62,3 +72,41 @@ jobs:
           name: prosto-player-${{ matrix.platform }}-x64
           path: dist/
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: packages
+
+      - name: Verify and assemble downloads
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          win=packages/prosto-player-windows-x64
+          linux=packages/prosto-player-ubuntu-x64
+          (cd "$win" && sha256sum --check SHA256SUMS)
+          (cd "$linux" && sha256sum --check SHA256SUMS)
+          mkdir release
+          cp "$win/prosto-player-$version-windows-x64.exe" "$linux/prosto-player_${version}_amd64.deb" release/
+          cp "$linux/prosto-player-linux-x64.tar.gz" "release/prosto-player-$version-linux-x64.tar.gz"
+          zip -j "release/prosto-player-$version-windows-x64-portable.zip" "$win/portable/"{prosto-player.exe,libmpv-2.dll,LICENSE}
+          cd release
+          sha256sum prosto-player* > SHA256SUMS
+
+      - name: Publish packages and tag notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --notes-from-tag \
+            --title "Prosto Player $GITHUB_REF_NAME"

@@ -2,16 +2,22 @@
 
 Локальный аудио- и видеоплеер на Rust для Windows 11 x64 и Ubuntu 24.04 x64. Интерфейс на egui, видео выводится через OpenGL. Декодированием занимается libmpv с библиотеками FFmpeg. Ставить отдельную программу ffmpeg для просмотра не нужно.
 
-[Скачать сборки](https://github.com/TAZAQ/prosto-player/actions/workflows/build.yml) · [Установка и сборка](packaging/README.md) · [Бенчмарки и исходные замеры](benchmarks/README.md)
+**[Скачать последнюю версию](https://github.com/TAZAQ/prosto-player/releases/latest)** · [Установка и сборка](packaging/README.md) · [Бенчмарки и исходные замеры](benchmarks/README.md)
 
 ![Окно Prosto Player с меню настроек](docs/player.png)
 
-В разделе **Actions** открой последний успешный запуск **Build Prosto Player** и скачай нужный архив из **Artifacts**. Для скачивания войди в GitHub.
+## Какой файл скачать
 
-- **prosto-player-windows-x64** содержит установщик и папку `portable`. Для запуска без установки оставь `prosto-player.exe` и `libmpv-2.dll` рядом.
-- **prosto-player-ubuntu-x64** содержит DEB и архив с исполняемым файлом. Для установки зависимостей через APT используй DEB.
+Открой раздел **Assets** на [странице релиза](https://github.com/TAZAQ/prosto-player/releases/latest). Для скачивания не нужен аккаунт GitHub.
 
-В обоих архивах есть `SHA256SUMS`. Новые сборки создаются при отправке изменений в `main` и по кнопке **Run workflow**.
+| Система | Файл |
+| --- | --- |
+| Windows 11 | `windows-x64.exe` — установщик с регистрацией в системе |
+| Windows 11 без установки | `windows-x64-portable.zip` — распакуй целиком и запусти `prosto-player.exe` |
+| Ubuntu 24.04 | `amd64.deb` — установи через APT вместе с зависимостями |
+| Linux x64 с установленными библиотеками | `linux-x64.tar.gz` — архив с исполняемым файлом |
+
+Контрольные суммы находятся в `SHA256SUMS`. Промежуточные сборки ветки `main` доступны в [Actions](https://github.com/TAZAQ/prosto-player/actions/workflows/build.yml).
 
 ## Как открыть файлы
 
