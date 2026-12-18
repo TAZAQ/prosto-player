@@ -1,3 +1,4 @@
+use crate::tr;
 use crate::{
     queue::Queue,
     video::{self, Aspect},
@@ -78,7 +79,10 @@ impl Player {
 
     pub fn check(&mut self, result: mpv_engine::Result<()>) -> bool {
         if let Err(e) = result {
-            self.notify(format!("Ошибка воспроизведения · {e}"));
+            self.notify(format!(
+                "{} · {e}",
+                tr("Playback error", "Ошибка воспроизведения")
+            ));
             return false;
         }
         true
@@ -90,7 +94,8 @@ impl Player {
                 self.play(first)
             }
             Ok(first) => self.notify(format!(
-                "Добавлено в плейлист · {}",
+                "{} · {}",
+                tr("Added to playlist", "Добавлено в плейлист"),
                 self.queue.items.len() - first
             )),
             Err(msg) => self.notify(msg),
@@ -110,7 +115,10 @@ impl Player {
             return;
         };
         let Some(path) = path.to_str() else {
-            self.notify("Путь к файлу должен быть в UTF-8");
+            self.notify(tr(
+                "File paths must use UTF-8",
+                "Путь к файлу должен быть в UTF-8",
+            ));
             return;
         };
         let result = self.engine.load(path);
@@ -277,7 +285,11 @@ impl Player {
                         continue;
                     };
                     if matches!(event, PlaybackEvent::Failed { .. }) {
-                        self.notify(format!("Не удалось воспроизвести «{}»", self.title()));
+                        self.notify(format!(
+                            "{} «{}»",
+                            tr("Could not play", "Не удалось воспроизвести"),
+                            self.title()
+                        ));
                     }
                     if i + 1 < self.queue.items.len() {
                         self.play(i + 1);

@@ -1,6 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod instance;
+mod locale;
 mod player;
 mod plugins;
 mod queue;
@@ -9,6 +10,7 @@ mod video;
 
 use eframe::egui::{self, Key, ViewportCommand as Cmd};
 use instance::{Instance, Selection};
+use locale::tr;
 use player::Player;
 use std::{
     path::PathBuf,
@@ -18,6 +20,7 @@ use std::{
 use video::Aspect;
 
 fn main() {
+    locale::load();
     #[cfg(target_os = "linux")]
     // Set user locales before threads start. GTK must not reset mpv's LC_NUMERIC=C later.
     unsafe {
@@ -29,7 +32,13 @@ fn main() {
         rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Error)
             .set_title("Prosto Player")
-            .set_description(format!("Ошибка запуска Prosto Player.\n{e}"))
+            .set_description(format!(
+                "{}\n{e}",
+                tr(
+                    "Could not start Prosto Player.",
+                    "Ошибка запуска Prosto Player."
+                )
+            ))
             .show();
     }
 }
@@ -90,6 +99,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 enum Panel {
     Speed,
     Settings,
+    Language,
     Aspect,
     Queue,
 }
@@ -108,7 +118,7 @@ struct App {
 impl App {
     fn open(&mut self) {
         if let Some(paths) = rfd::FileDialog::new()
-            .set_title("Открыть медиафайлы")
+            .set_title(tr("Open media files", "Открыть медиафайлы"))
             .pick_files()
         {
             self.player.add(paths, true);
@@ -127,8 +137,10 @@ impl App {
     fn pin(&mut self, ctx: &egui::Context) {
         #[cfg(target_os = "linux")]
         if std::env::var_os("DISPLAY").is_none_or(|s| s.is_empty()) {
-            self.player
-                .notify("Для закрепления окна нужен X11 или XWayland");
+            self.player.notify(tr(
+                "Always on top requires X11 or XWayland",
+                "Для закрепления окна нужен X11 или XWayland",
+            ));
             return;
         }
         self.pinned = !self.pinned;
@@ -195,8 +207,11 @@ impl App {
         if scroll != 0. && self.panel.is_none() {
             self.player
                 .set_volume(self.player.volume + scroll.signum() as f64 * 5.);
-            self.player
-                .notify(format!("Громкость  {}%", self.player.volume));
+            self.player.notify(format!(
+                "{}  {}%",
+                tr("Volume", "Громкость"),
+                self.player.volume
+            ));
         }
         for (key, mods) in keys {
             let p = &mut self.player;

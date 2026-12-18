@@ -1,3 +1,4 @@
+use crate::tr;
 use eframe::{
     egui, egui_glow,
     glow::{self, HasContext},
@@ -80,9 +81,9 @@ pub enum Aspect {
 impl Aspect {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Original => "Весь кадр",
-            Self::Crop => "21:9  ·  Обрезать края",
-            Self::Stretch => "21:9  ·  Растянуть",
+            Self::Original => tr("Fit to window", "Весь кадр"),
+            Self::Crop => tr("21:9  ·  Crop", "21:9  ·  Обрезать края"),
+            Self::Stretch => tr("21:9  ·  Stretch", "21:9  ·  Растянуть"),
         }
     }
 }

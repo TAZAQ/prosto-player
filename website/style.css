@@ -31,6 +31,9 @@ header { min-height: 5rem; border-bottom: 1px solid var(--line) }
 .brand { font-size: 1.22rem; letter-spacing: -.045em }
 .brand img { width: 2rem; height: 2rem }
 nav { gap: 2.15rem; margin-left: auto; margin-right: 1rem; color: var(--muted) }
+.languages { display: flex; padding: 3px; border-radius: 2rem; background: #1b1b20; color: var(--muted) }
+.languages a { padding: .35rem .62rem; border-radius: 2rem; font-size: .82rem; font-weight: 650 }
+.languages [aria-current] { background: #3a3a41; color: white }
 nav, .github { font-size: .94rem; font-weight: 550 }
 .github { padding: .48rem .91rem; border: 1px solid var(--line); border-radius: 2rem }
 
@@ -168,10 +171,14 @@ footer { border-top: 1px solid var(--line); flex-wrap: wrap; padding: 2rem 0 3re
   .intro p { margin: .75rem 0 1.25rem; font-size: 1.125rem }
   fieldset { margin-top: 2rem; width: min(100% - 3rem, 119vh, 61rem) }
 }
+@media (max-width: 880px) {
+  nav { display: none }
+  header { gap: .75rem }
+  .languages { margin-left: auto }
+}
 @media (max-width: 760px) {
   header, footer, fieldset, .block { width: calc(100% - 2rem) }
   header { min-height: 4rem }
-  nav { display: none }
   h1 { font-size: clamp(2.4rem, 10.3vw, 4.5rem); gap: .22em }
   h1 svg { width: 1.15em }
   .intro p { max-width: 28rem }
@@ -194,11 +201,16 @@ footer { border-top: 1px solid var(--line); flex-wrap: wrap; padding: 2rem 0 3re
   .actions { display: grid; max-width: 19rem; margin-inline: auto; gap: .6rem }
   .intro p { font-size: 1rem; margin-block: 1rem 1.45rem }
   .intro br { display: none }
-  .github { padding: .4rem .8rem; font-size: .875rem }
+  header { gap: .5rem }
+  .github { padding: .45rem }
+  .github span { display: none }
   .brand { gap: .4rem; font-size: 1.1rem }
   .tabs label { padding-inline: .33rem }
 }
 @media (max-width: 365px) {
+  .brand { font-size: 1rem }
+  .brand img { width: 1.65rem; height: 1.65rem }
+  .languages a { padding-inline: .5rem }
   h1 svg { display: none }
   .tabs label { font-size: .875rem; padding-inline: .17rem }
 }

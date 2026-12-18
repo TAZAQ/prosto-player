@@ -1,3 +1,4 @@
+use crate::tr;
 use std::{
     env,
     fs::{self, File, TryLockError},
@@ -29,7 +30,12 @@ fn directory() -> io::Result<PathBuf> {
         .or_else(|| env::home_dir().map(|p| p.join(".cache")));
     let dir = base
         .filter(|p| p.is_absolute())
-        .ok_or_else(|| io::Error::other("Нет каталога пользователя"))?
+        .ok_or_else(|| {
+            io::Error::other(tr(
+                "User directory unavailable",
+                "Нет каталога пользователя",
+            ))
+        })?
         .join("prosto-player");
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
@@ -91,14 +97,23 @@ impl Instance {
         socket.write_all(&self.key[16..])?;
         let mut body = String::new();
         if socket.take(MAX_REQUEST + 1).read_to_string(&mut body)? > MAX_REQUEST as usize {
-            return Err(io::Error::other("Слишком большой список файлов"));
+            return Err(io::Error::other(tr(
+                "File list too large",
+                "Слишком большой список файлов",
+            )));
         }
         if !body.is_empty() && !body.ends_with('\0') {
-            return Err(io::Error::other("Получен неполный список файлов"));
+            return Err(io::Error::other(tr(
+                "Incomplete file list",
+                "Получен неполный список файлов",
+            )));
         }
         let paths: Vec<_> = body.split_terminator('\0').map(PathBuf::from).collect();
         if paths.iter().any(|p| !p.is_absolute()) {
-            return Err(io::Error::other("Ожидался полный путь"));
+            return Err(io::Error::other(tr(
+                "Expected an absolute path",
+                "Ожидался полный путь",
+            )));
         }
         Ok(paths)
     }
@@ -125,14 +140,20 @@ impl Instance {
 fn forward(mut endpoint: File, paths: &[PathBuf]) -> io::Result<()> {
     let mut body = Vec::new();
     for path in paths {
-        let path = path
-            .to_str()
-            .ok_or_else(|| io::Error::other("Путь к файлу должен быть в UTF-8"))?;
+        let path = path.to_str().ok_or_else(|| {
+            io::Error::other(tr(
+                "File paths must use UTF-8",
+                "Путь к файлу должен быть в UTF-8",
+            ))
+        })?;
         body.extend_from_slice(path.as_bytes());
         body.push(0);
     }
     if body.len() as u64 > MAX_REQUEST {
-        return Err(io::Error::other("Слишком большой список файлов"));
+        return Err(io::Error::other(tr(
+            "File list too large",
+            "Слишком большой список файлов",
+        )));
     }
     let mut port = [0; 2];
     let mut pid = [0; 4];
@@ -163,7 +184,10 @@ fn expect(socket: &mut TcpStream, expected: &[u8]) -> io::Result<()> {
     let mut bytes = vec![0; expected.len()];
     socket.read_exact(&mut bytes)?;
     if bytes != expected {
-        return Err(io::Error::other("Ответ другого приложения"));
+        return Err(io::Error::other(tr(
+            "Another application responded",
+            "Ответ другого приложения",
+        )));
     }
     Ok(())
 }

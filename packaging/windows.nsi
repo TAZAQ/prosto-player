@@ -14,8 +14,10 @@ AllowSkipFiles off
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "Russian"
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Russian"
+LangString ClosePlayer ${LANG_ENGLISH} "Close Prosto Player and retry."
+LangString ClosePlayer ${LANG_RUSSIAN} "Закройте Prosto Player и повторите попытку."
 
 !define CAP "Software\ProstoPlayer\Capabilities"
 !define APP "Software\Classes\Applications\prosto-player.exe"
@@ -78,7 +80,7 @@ Section "Uninstall"
   Delete "$INSTDIR\prosto-player.exe"
   Delete "$INSTDIR\libmpv-2.dll"
   ${If} ${Errors}
-    MessageBox MB_ICONSTOP "Close Prosto Player and retry."
+    MessageBox MB_ICONSTOP "$(ClosePlayer)"
     Abort
   ${EndIf}
 

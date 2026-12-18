@@ -20,10 +20,13 @@ deb=prosto-player_${version}_amd64.deb
 
 packaging/apt/verify-key.sh "$tag"
 
-mkdir site
+mkdir site site/ru
 cp packaging/apt/{prosto-player.asc,prosto-player.asc.sig,prosto-player.sources} downloads/SHA256SUMS site/
 cp assets/icon.png website/{style.css,sitemap.xml,player.jpg,*.webp} site/
-sed "s/@VERSION@/$version/g" website/index.html > site/index.html
+cp website/ru/{player.jpg,*.webp} site/ru/
+for page in index.html ru/index.html; do
+    sed "s/@VERSION@/$version/g" "website/$page" > "site/$page"
+done
 cd site
 dist=dists/stable
 index=$dist/main/binary-amd64

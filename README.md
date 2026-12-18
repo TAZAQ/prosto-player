@@ -6,7 +6,7 @@
 <p align="center">Бесплатный плеер для видео и музыки на Windows 11 и Ubuntu. Работает без аккаунта, рекламы и телеметрии.</p>
 
 <p align="center">
-  <a href="https://tazaq.github.io/prosto-player/"><strong>Сайт плеера</strong></a> ·
+  <a href="https://tazaq.github.io/prosto-player/ru/"><strong>Сайт плеера</strong></a> ·
   <a href="https://github.com/TAZAQ/prosto-player/releases/latest"><strong>Скачать плеер</strong></a>
   · <a href="packaging/apt/README.md">Подключить APT</a>
   · <a href="docs/usage.md">Управление</a>
@@ -26,13 +26,15 @@
 
 ## С чего начать
 
+При первом запуске интерфейс на английском. Для русского языка нажми на шестерёнку и выбери **Language → Русский**. Плеер запомнит выбор.
+
 | Платформа | Что выбрать |
 | --- | --- |
 | Windows 11 x64 | [Установщик EXE или переносной ZIP](https://github.com/TAZAQ/prosto-player/releases/latest) |
 | Ubuntu 24.04 x64 | [APT с обновлениями](packaging/apt/README.md) или [отдельный DEB](https://github.com/TAZAQ/prosto-player/releases/latest) |
 | Linux x64 | [Архив TAR.GZ](https://github.com/TAZAQ/prosto-player/releases/latest) для системы с установленными библиотеками |
 
-[Установка](packaging/README.md) · [Горячие клавиши](docs/usage.md#управление) · [Разработка](docs/development.md) · [Бенчмарки](benchmarks/README.md) · [Лицензия MIT](LICENSE)
+[Установка](packaging/README.md) · [Горячие клавиши](docs/usage.md#управление) · [English guide](docs/usage.en.md) · [Разработка](docs/development.md) · [Бенчмарки](benchmarks/README.md) · [Лицензия MIT](LICENSE)
 
 <a id="code-signing-policy"></a><a id="privacy-policy"></a>
 [Code signing policy](docs/policies.md#code-signing-policy) · [Privacy policy](docs/policies.md#privacy-policy)

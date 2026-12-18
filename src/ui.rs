@@ -1,4 +1,5 @@
 use crate::{App, Cmd, Panel, plugins, video::Aspect};
+use crate::{locale, tr};
 use eframe::egui::*;
 use std::time::Duration;
 
@@ -59,7 +60,11 @@ enum Row<'a> {
 }
 
 fn menu_row(ui: &mut Ui, glyph: &str, label: &str, end: Row<'_>) -> Response {
-    let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 48.), Sense::click());
+    let height = match end {
+        Row::Switch(_) | Row::Submenu(_) => ui.max_rect().height() / 5.,
+        Row::Choice(_) | Row::Back => 48.,
+    };
+    let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     let p = ui.painter();
     if response.hovered() || response.has_focus() || response.is_pointer_button_down_on() {
@@ -130,11 +135,21 @@ fn menu_row(ui: &mut Ui, glyph: &str, label: &str, end: Row<'_>) -> Response {
             );
         }
         Row::Back => {
-            response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Назад"));
+            response
+                .widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tr("Back", "Назад")));
             p.hline(r.x_range(), r.bottom(), (1., Color32::from_gray(45)));
         }
     }
     response
+}
+
+fn speed_label(speed: f64) -> String {
+    let label = format!("{speed}×");
+    if locale::russian() {
+        label.replace('.', ",")
+    } else {
+        label
+    }
 }
 
 fn clock(seconds: f64) -> String {
@@ -249,7 +264,7 @@ impl App {
             ui.painter().text(
                 screen.center(),
                 Align2::CENTER_CENTER,
-                "Добавить в плейлист",
+                tr("Add to playlist", "Добавить в плейлист"),
                 FontId::proportional(25.),
                 TEXT,
             );
@@ -285,7 +300,7 @@ impl App {
             Color32::WHITE,
         );
         let text = if empty {
-            "Перетащите файлы сюда".into()
+            tr("Drop files here", "Перетащите файлы сюда").into()
         } else {
             self.player.title()
         };
@@ -295,13 +310,18 @@ impl App {
             Label::new(RichText::new(text).size(20. + 6. * scale)).truncate(),
         );
         let sub = if empty {
-            "Видео, аудио, папки и плейлисты".to_owned()
+            tr(
+                "Videos, music, folders and playlists",
+                "Видео, аудио, папки и плейлисты",
+            )
+            .to_owned()
         } else if self.player.finished {
-            "Воспроизведение завершено".to_owned()
+            tr("Playback finished", "Воспроизведение завершено").to_owned()
         } else {
             format!(
-                "{} из {}  ·  {}",
+                "{} {} {}  ·  {}",
                 self.player.queue.current.unwrap_or_default() + 1,
+                tr("of", "из"),
                 self.player.queue.items.len(),
                 clock(self.player.duration)
             )
@@ -335,7 +355,7 @@ impl App {
             p.text(
                 center - vec2(12., 0.),
                 Align2::CENTER_CENTER,
-                "Открыть файлы",
+                tr("Open files", "Открыть файлы"),
                 FontId::proportional(14.),
                 TEXT,
             );
@@ -346,7 +366,9 @@ impl App {
                 FontId::proportional(13.),
                 SUB,
             );
-            response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Открыть файлы"));
+            response.widget_info(|| {
+                WidgetInfo::labeled(WidgetType::Button, true, tr("Open files", "Открыть файлы"))
+            });
             if response.clicked() {
                 self.open();
             }
@@ -377,7 +399,13 @@ impl App {
         }
         let title = self.player.title();
         if self.player.queue.current.is_some() {
-            if button(ui, left(32.), "📂", "Открыть файлы  ·  Ctrl O", false) {
+            if button(
+                ui,
+                left(32.),
+                "📂",
+                tr("Open files  ·  Ctrl O", "Открыть файлы  ·  Ctrl O"),
+                false,
+            ) {
                 self.open();
             }
         } else {
@@ -400,7 +428,7 @@ impl App {
             ui,
             right(occupied - 25.),
             "📌",
-            "Поверх всех окон  ·  T",
+            tr("Always on top  ·  T", "Поверх всех окон  ·  T"),
             self.pinned,
         ) {
             self.pin(&ctx);
@@ -411,19 +439,19 @@ impl App {
                 19. ..=37.,
                 (1., Color32::from_white_alpha(43)),
             );
-            if button(ui, right(109.), "−", "Свернуть", false) {
+            if button(ui, right(109.), "−", tr("Minimize", "Свернуть"), false) {
                 ctx.send_viewport_cmd(Cmd::Minimized(true));
             }
             if button(
                 ui,
                 right(68.),
                 if maximized { "▢" } else { "□" },
-                "Размер окна",
+                tr("Maximize / restore", "Размер окна"),
                 false,
             ) {
                 ctx.send_viewport_cmd(Cmd::Maximized(!maximized));
             }
-            if button(ui, right(27.), "×", "Закрыть", false) {
+            if button(ui, right(27.), "×", tr("Close", "Закрыть"), false) {
                 ctx.send_viewport_cmd(Cmd::Close);
             }
         }
@@ -439,7 +467,7 @@ impl App {
         let time = rect(left(r.width() / 2.) - vec2(0., 35.), r.width() - 48., 22.);
         let (seek, value) = slider(
             ui,
-            "Перемотка",
+            tr("Seek", "Перемотка"),
             time,
             p.position / p.duration.max(0.01),
             ACCENT,
@@ -453,17 +481,32 @@ impl App {
                 p.seek(value * p.duration);
             }
         }
-        if button(ui, left(39.), "⏮", "Предыдущий  ·  P", false) {
+        if button(
+            ui,
+            left(39.),
+            "⏮",
+            tr("Previous  ·  P", "Предыдущий  ·  P"),
+            false,
+        ) {
             p.step(-1);
         }
         let play = button(
             ui,
             left(84.),
             if p.paused { "▶" } else { "⏸" },
-            "Воспроизведение / пауза  ·  Пробел",
+            tr(
+                "Play / pause  ·  Space",
+                "Воспроизведение / пауза  ·  Пробел",
+            ),
             false,
         );
-        if button(ui, left(129.), "⏭", "Следующий  ·  N", false) {
+        if button(
+            ui,
+            left(129.),
+            "⏭",
+            tr("Next  ·  N", "Следующий  ·  N"),
+            false,
+        ) {
             p.step(1);
         }
         let speaker = if p.muted || p.volume == 0. {
@@ -473,13 +516,19 @@ impl App {
         } else {
             "🔊"
         };
-        if button(ui, left(181.), speaker, "Звук  ·  M", p.muted) {
+        if button(
+            ui,
+            left(181.),
+            speaker,
+            tr("Mute / unmute  ·  M", "Звук  ·  M"),
+            p.muted,
+        ) {
             p.mute();
         }
         if !compact {
             let (response, volume) = slider(
                 ui,
-                "Громкость",
+                tr("Volume", "Громкость"),
                 rect(left(248.), 84., 28.),
                 if p.muted { 0. } else { p.volume / 100. },
                 TEXT,
@@ -509,12 +558,12 @@ impl App {
         if play {
             self.toggle_play();
         }
-        let speed = format!("{}×", self.player.speed);
+        let speed = speed_label(self.player.speed);
         if button(
             ui,
             right(190.),
             &speed,
-            "Скорость воспроизведения",
+            tr("Playback speed", "Скорость воспроизведения"),
             self.panel == Some(Panel::Speed) || self.player.speed != 1.,
         ) {
             self.toggle_panel(Panel::Speed);
@@ -523,7 +572,7 @@ impl App {
             ui,
             right(130.),
             "☰",
-            "Плейлист  ·  L",
+            tr("Playlist  ·  L", "Плейлист  ·  L"),
             self.panel == Some(Panel::Queue),
         ) {
             self.toggle_panel(Panel::Queue);
@@ -532,8 +581,11 @@ impl App {
             ui,
             right(83.),
             "⚙",
-            "Настройки",
-            matches!(self.panel, Some(Panel::Settings | Panel::Aspect)),
+            tr("Settings", "Настройки"),
+            matches!(
+                self.panel,
+                Some(Panel::Settings | Panel::Aspect | Panel::Language)
+            ),
         ) {
             self.toggle_panel(Panel::Settings);
         }
@@ -541,7 +593,7 @@ impl App {
             ui,
             right(36.),
             if self.fullscreen { "↙" } else { "⛶" },
-            "На весь экран  ·  F",
+            tr("Full screen  ·  F", "На весь экран  ·  F"),
             false,
         ) {
             self.toggle_fullscreen(ui.ctx());
@@ -553,7 +605,9 @@ impl App {
         let screen = ui.max_rect();
         let height = match panel {
             Panel::Speed => 156.,
-            Panel::Settings | Panel::Aspect => 208.,
+            Panel::Settings => 256.,
+            Panel::Aspect => 208.,
+            Panel::Language => 160.,
             Panel::Queue => (screen.height() - 150.).min(500.),
         }
         .min(screen.height() - 90.);
@@ -582,34 +636,80 @@ impl App {
         let p = &mut self.player;
         match panel {
             Panel::Settings => {
-                if menu_row(ui, "🎧", "Стерео", Row::Switch(p.stereo))
-                    .on_hover_text("Выключите для автоматического выбора каналов")
+                if menu_row(ui, "🎧", tr("Stereo", "Стерео"), Row::Switch(p.stereo))
+                    .on_hover_text(tr(
+                        "Turn off to select audio channels automatically",
+                        "Выключите для автоматического выбора каналов",
+                    ))
                     .clicked()
                 {
                     p.set_stereo(!p.stereo);
                 }
-                if menu_row(ui, "📌", "Поверх всех окон", Row::Switch(self.pinned)).clicked()
+                if menu_row(
+                    ui,
+                    "📌",
+                    tr("Always on top", "Поверх всех окон"),
+                    Row::Switch(self.pinned),
+                )
+                .clicked()
                 {
                     self.pin(ui.ctx());
                 }
                 if menu_row(
                     ui,
                     "⛶",
-                    "Формат кадра",
+                    tr("Aspect ratio", "Формат кадра"),
                     Row::Submenu(self.player.aspect.label()),
                 )
                 .clicked()
                 {
                     self.panel = Some(Panel::Aspect);
                 }
-                let speed = format!("{}×", self.player.speed);
-                if menu_row(ui, "⏱", "Скорость воспроизведения", Row::Submenu(&speed)).clicked()
+                let speed = speed_label(self.player.speed);
+                if menu_row(
+                    ui,
+                    "⏱",
+                    tr("Playback speed", "Скорость воспроизведения"),
+                    Row::Submenu(&speed),
+                )
+                .clicked()
                 {
                     self.panel = Some(Panel::Speed);
                 }
+                if menu_row(
+                    ui,
+                    "Aa",
+                    tr("Language", "Язык"),
+                    Row::Submenu(tr("English", "Русский")),
+                )
+                .clicked()
+                {
+                    self.panel = Some(Panel::Language);
+                }
+            }
+            Panel::Language => {
+                if menu_row(ui, "‹", tr("Language", "Язык"), Row::Back).clicked() {
+                    self.panel = Some(Panel::Settings);
+                }
+                for (russian, code, name) in [(false, "EN", "English"), (true, "RU", "Русский")]
+                {
+                    if menu_row(ui, code, name, Row::Choice(locale::russian() == russian)).clicked()
+                    {
+                        p.toast = None;
+                        if let Err(e) = locale::select(russian) {
+                            p.notify(format!(
+                                "{} · {e}",
+                                tr("Could not save language", "Не удалось сохранить язык")
+                            ));
+                        }
+                        self.panel = Some(Panel::Settings);
+                        ui.ctx().request_repaint();
+                    }
+                }
             }
             Panel::Aspect => {
-                if menu_row(ui, "‹", "Формат кадра", Row::Back).clicked() {
+                if menu_row(ui, "‹", tr("Aspect ratio", "Формат кадра"), Row::Back).clicked()
+                {
                     self.panel = Some(Panel::Settings);
                 }
                 for (aspect, glyph) in [
@@ -625,26 +725,36 @@ impl App {
                 }
             }
             Panel::Speed => {
-                if menu_row(ui, "‹", "Скорость воспроизведения", Row::Back).clicked()
+                if menu_row(
+                    ui,
+                    "‹",
+                    tr("Playback speed", "Скорость воспроизведения"),
+                    Row::Back,
+                )
+                .clicked()
                 {
                     self.panel = Some(Panel::Settings);
                 }
                 let track = rect(r.left_top() + vec2(155., 84.), 254., 30.);
-                if let (_, Some(value)) =
-                    slider(ui, "Скорость", track, (p.speed - 0.25) / 2.75, ACCENT)
-                {
+                if let (_, Some(value)) = slider(
+                    ui,
+                    tr("Speed", "Скорость"),
+                    track,
+                    (p.speed - 0.25) / 2.75,
+                    ACCENT,
+                ) {
                     p.set_speed(value * 2.75 + 0.25);
                 }
                 ui.painter().text(
                     r.left_top() + vec2(352., 84.),
                     Align2::RIGHT_CENTER,
-                    format!("{}×", p.speed),
+                    speed_label(p.speed),
                     FontId::proportional(14.),
                     TEXT,
                 );
                 for (i, speed) in [0.5, 1., 1.5, 2., 3.].into_iter().enumerate() {
                     let center = r.left_top() + vec2(44. + 72. * i as f32, 127.);
-                    let preset = Button::new(RichText::new(format!("{speed}×")).size(14.))
+                    let preset = Button::new(RichText::new(speed_label(speed)).size(14.))
                         .selected(p.speed == speed)
                         .corner_radius(8);
                     if ui
@@ -659,21 +769,28 @@ impl App {
             Panel::Queue => {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(format!("Плейлист  ·  {}", p.queue.items.len())).size(16.),
+                        RichText::new(format!(
+                            "{}  ·  {}",
+                            tr("Playlist", "Плейлист"),
+                            p.queue.items.len()
+                        ))
+                        .size(16.),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui
                             .button(RichText::new("×").size(21.))
-                            .on_hover_text("Закрыть")
+                            .on_hover_text(tr("Close", "Закрыть"))
                             .clicked()
                         {
                             self.panel = None;
                         }
                         if ui
                             .button(RichText::new("+").size(21.))
-                            .on_hover_text("Добавить файлы")
+                            .on_hover_text(tr("Add files", "Добавить файлы"))
                             .clicked()
-                            && let Some(paths) = rfd::FileDialog::new().pick_files()
+                            && let Some(paths) = rfd::FileDialog::new()
+                                .set_title(tr("Add files", "Добавить файлы"))
+                                .pick_files()
                         {
                             p.add(paths, false);
                         }
@@ -689,7 +806,13 @@ impl App {
                 ui.add_space(8.);
                 ui.separator();
                 if p.queue.items.is_empty() {
-                    ui.label(RichText::new("Перетащите файлы или нажмите +").color(SUB));
+                    ui.label(
+                        RichText::new(tr(
+                            "Drop files here or click +",
+                            "Перетащите файлы или нажмите +",
+                        ))
+                        .color(SUB),
+                    );
                 }
                 let mut remove = None;
                 ScrollArea::vertical().show_rows(ui, 40., p.queue.items.len(), |ui, range| {
@@ -719,7 +842,7 @@ impl App {
                             }
                             if ui
                                 .small_button(RichText::new("×").size(18.))
-                                .on_hover_text("Убрать из плейлиста")
+                                .on_hover_text(tr("Remove from playlist", "Убрать из плейлиста"))
                                 .clicked()
                             {
                                 remove = Some(i);

@@ -1,32 +1,37 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="google-site-verification" content="24hPB1NkNzBp9PoZwJfA13PZkNu7AXA6IZrSvXKjIww" />
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Prosto Player — бесплатный видеоплеер для Windows 11 и Linux</title>
-  <meta name="description" content="Скачать Prosto Player для Windows 11 и Ubuntu. Бесплатный плеер для видео и музыки без рекламы. Плейлисты из папок, режим 21:9, стерео и скорость до 3×.">
+  <title>Prosto Player — Free Media Player for Windows 11 and Linux</title>
+  <meta name="description" content="Download Prosto Player for Windows 11 and Ubuntu. Play video and music without ads. Open folders as playlists, fit video to 21:9 and adjust playback speed up to 3×.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <meta name="theme-color" content="#0b0b0d">
   <link rel="canonical" href="https://tazaq.github.io/prosto-player/">
+  <link rel="alternate" hreflang="en" href="https://tazaq.github.io/prosto-player/">
+  <link rel="alternate" hreflang="ru" href="https://tazaq.github.io/prosto-player/ru/">
+  <link rel="alternate" hreflang="x-default" href="https://tazaq.github.io/prosto-player/">
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="stylesheet" href="style.css">
   <meta property="og:type" content="website">
-  <meta property="og:locale" content="ru_RU">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="ru_RU">
   <meta property="og:url" content="https://tazaq.github.io/prosto-player/">
-  <meta property="og:title" content="Prosto Player — видео и музыка без рекламы">
-  <meta property="og:description" content="Открой папку с сериалом, выбери скорость и смотри на весь экран. Бесплатно для Windows 11 и Ubuntu.">
+  <meta property="og:title" content="Prosto Player — Video and music without ads">
+  <meta property="og:description" content="Open a folder of episodes, set the playback speed and watch in full screen. Free for Windows 11 and Ubuntu.">
   <meta property="og:image" content="https://tazaq.github.io/prosto-player/player.jpg">
-  <meta property="og:image:alt" content="Окно Prosto Player с кадром фильма и панелью воспроизведения">
+  <meta property="og:image:alt" content="Prosto Player showing a film and playback controls">
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "Prosto Player",
+    "inLanguage": ["en", "ru"],
     "alternateName": "Просто Плеер",
     "url": "https://tazaq.github.io/prosto-player/",
-    "description": "Бесплатный плеер для локального видео, музыки и плейлистов.",
+    "description": "Free media player for local videos, music and playlists.",
     "image": "https://tazaq.github.io/prosto-player/icon.png",
     "screenshot": "https://tazaq.github.io/prosto-player/player.jpg",
     "applicationCategory": "MultimediaApplication",
@@ -54,82 +59,86 @@
 
   <header>
     <a class="brand" href="./"><img src="icon.png" alt="" width="34" height="34">Prosto Player</a>
-    <nav aria-label="На странице">
-      <a href="#features">Возможности</a>
-      <a href="#download">Скачать</a>
-      <a href="#faq">Вопросы</a>
+    <nav aria-label="On this page">
+      <a href="#features">Features</a>
+      <a href="#download">Download</a>
+      <a href="#faq">FAQ</a>
     </nav>
-    <a class="github" href="https://github.com/TAZAQ/prosto-player">
-      <svg aria-hidden="true"><use href="#git"/></svg>GitHub
+    <div class="languages" role="group" aria-label="Site language">
+      <a href="./" hreflang="en" lang="en" aria-label="English" aria-current="page">EN</a>
+      <a href="ru/" hreflang="ru" lang="ru" aria-label="Русский">RU</a>
+    </div>
+    <a class="github" aria-label="GitHub" href="https://github.com/TAZAQ/prosto-player">
+      <svg aria-hidden="true"><use href="#git"/></svg><span>GitHub</span>
     </a>
   </header>
 
   <main>
     <section class="intro" aria-labelledby="name">
       <h1 id="name"><svg aria-hidden="true"><use href="#wave"/></svg>Prosto Player<svg aria-hidden="true"><use href="#wave"/></svg></h1>
-      <p>Бесплатный плеер для видео и музыки на Windows и Linux.<br> Без рекламы, регистрации и телеметрии.</p>
+      <p>A free video and music player for Windows and Linux.<br> No ads, accounts or tracking.</p>
       <div class="actions">
         <a class="button primary" href="https://github.com/TAZAQ/prosto-player/releases/download/v@VERSION@/prosto-player-@VERSION@-windows-x64.exe">
-          <svg aria-hidden="true"><use href="#windows"/></svg>Скачать для Windows
+          <svg aria-hidden="true"><use href="#windows"/></svg>Download for Windows
         </a>
         <a class="button" href="https://github.com/TAZAQ/prosto-player/releases/download/v@VERSION@/prosto-player_@VERSION@_amd64.deb">
-          <svg aria-hidden="true"><use href="#ubuntu"/></svg>Скачать для Ubuntu
+          <svg aria-hidden="true"><use href="#ubuntu"/></svg>Download for Ubuntu
         </a>
       </div>
     </section>
 
     <fieldset id="features">
-      <legend class="sr">Посмотреть скриншоты плеера</legend>
+      <legend class="sr">Explore player screenshots</legend>
       <input class="sr" type="radio" name="view" id="movie" checked>
       <input class="sr" type="radio" name="view" id="queue">
       <input class="sr" type="radio" name="view" id="speed">
       <input class="sr" type="radio" name="view" id="aspect">
       <input class="sr" type="radio" name="view" id="sound">
       <div class="shots">
-        <img class="movie" width="1680" height="720" src="player.webp" fetchpriority="high" alt="Воспроизведение фильма в Prosto Player на широком экране">
-        <img class="queue" width="1680" height="720" src="playlist.webp" loading="lazy" alt="Плейлист с пятью видео в одном окне">
-        <img class="speed" width="1680" height="720" src="speed.webp" loading="lazy" alt="Настройка скорости воспроизведения на 1,5×">
-        <img class="aspect" width="1680" height="720" src="aspect.webp" loading="lazy" alt="Выбор между исходным кадром, обрезкой и растяжением до 21:9">
-        <img class="sound" width="1680" height="720" src="settings.webp" loading="lazy" alt="Меню настроек с включённым стерео для наушников">
+        <img class="movie" width="1680" height="720" src="player.webp" fetchpriority="high" alt="A film playing in Prosto Player on an ultrawide screen">
+        <img class="queue" width="1680" height="720" src="playlist.webp" loading="lazy" alt="A playlist with five videos in one window">
+        <img class="speed" width="1680" height="720" src="speed.webp" loading="lazy" alt="Playback speed slider set to 1.5×">
+        <img class="aspect" width="1680" height="720" src="aspect.webp" loading="lazy" alt="Options to fit, crop or stretch video to 21:9">
+        <img class="sound" width="1680" height="720" src="settings.webp" loading="lazy" alt="Settings with stereo enabled for headphones">
       </div>
       <div class="tabs">
-        <label for="movie">Плеер</label>
-        <label for="queue">Плейлист</label>
-        <label for="speed">Скорость</label>
+        <label for="movie">Player</label>
+        <label for="queue">Playlist</label>
+        <label for="speed">Speed</label>
         <label for="aspect">21:9</label>
-        <label for="sound">Стерео</label>
+        <label for="sound">Stereo</label>
       </div>
       <div class="captions" aria-live="polite">
-        <p class="movie">Перетащи фильм в окно и нажми <kbd>F</kbd>. Через пару секунд панель управления скроется.</p>
-        <p class="queue">Открой папку с сериалом. Серия 2 пойдёт перед серией 10. Посмотреть очередь можно клавишей <kbd>L</kbd>.</p>
-        <p class="speed">Ускорь лекцию или замедли сложный момент. Ползунок меняет скорость от 0,25× до 3× с шагом 0,05.</p>
-        <p class="aspect">Нажми <kbd>A</kbd>, чтобы вписать видео в экран 21:9. Можно обрезать края, растянуть изображение или вернуть весь кадр.</p>
-        <p class="sound">Плеер сводит многоканальный звук в два канала для наушников. Стерео включено с первого запуска.</p>
+        <p class="movie">Drop a movie into the window and press <kbd>F</kbd> for full screen. The controls disappear after a couple of seconds.</p>
+        <p class="queue">Open a folder of episodes. Episode 2 plays before episode 10. Press <kbd>L</kbd> to see the queue.</p>
+        <p class="speed">Speed up a lecture or slow down a tricky scene. The slider goes from 0.25× to 3× in steps of 0.05.</p>
+        <p class="aspect">Press <kbd>A</kbd> to fit video to a 21:9 screen. Cycle between cropping the edges, stretching the image and showing the full frame.</p>
+        <p class="sound">Prosto Player mixes multichannel audio down to two channels for headphones. Stereo is on by default.</p>
       </div>
     </fieldset>
 
     <section class="block" id="download" aria-labelledby="downloads">
       <div>
-        <h2 id="downloads">Скачать<br> Prosto Player</h2>
-        <a class="version" href="https://github.com/TAZAQ/prosto-player/releases/tag/v@VERSION@">Версия @VERSION@</a>
+        <h2 id="downloads">Download<br> Prosto Player</h2>
+        <a class="version" href="https://github.com/TAZAQ/prosto-player/releases/tag/v@VERSION@">Version @VERSION@</a>
       </div>
       <div>
         <div class="platform">
           <svg aria-hidden="true"><use href="#windows"/></svg>
           <div>
             <h3>Windows 11 <small>x64</small></h3>
-            <p>Установи плеер или распакуй ZIP и запусти <code>prosto-player.exe</code> прямо из папки.</p>
-            <a href="https://github.com/TAZAQ/prosto-player/releases/download/v@VERSION@/prosto-player-@VERSION@-windows-x64.exe">Установщик EXE</a>
-            <a href="https://github.com/TAZAQ/prosto-player/releases/download/v@VERSION@/prosto-player-@VERSION@-windows-x64-portable.zip">Переносной ZIP</a>
+            <p>Run the installer or extract the ZIP and open <code>prosto-player.exe</code> directly from the folder.</p>
+            <a href="https://github.com/TAZAQ/prosto-player/releases/download/v@VERSION@/prosto-player-@VERSION@-windows-x64.exe">EXE installer</a>
+            <a href="https://github.com/TAZAQ/prosto-player/releases/download/v@VERSION@/prosto-player-@VERSION@-windows-x64-portable.zip">Portable ZIP</a>
           </div>
         </div>
         <div class="platform">
           <svg aria-hidden="true"><use href="#ubuntu"/></svg>
           <div>
             <h3>Ubuntu 24.04 <small>amd64</small></h3>
-            <p>Подключи APT для обновлений вместе с системой или скачай пакет для ручной установки.</p>
-            <a href="https://github.com/TAZAQ/prosto-player/blob/main/packaging/apt/README.md">Подключить APT</a>
-            <a href="https://github.com/TAZAQ/prosto-player/releases/download/v@VERSION@/prosto-player_@VERSION@_amd64.deb">Пакет DEB</a>
+            <p>Add the APT repository to get updates with your system or download the package for a manual install.</p>
+            <a href="https://github.com/TAZAQ/prosto-player/blob/main/docs/usage.en.md#apt-updates">Set up APT</a>
+            <a href="https://github.com/TAZAQ/prosto-player/releases/download/v@VERSION@/prosto-player_@VERSION@_amd64.deb">DEB package</a>
             <a href="https://github.com/TAZAQ/prosto-player/releases/download/v@VERSION@/prosto-player-@VERSION@-linux-x64.tar.gz">Linux TAR.GZ</a>
           </div>
         </div>
@@ -137,32 +146,36 @@
     </section>
 
     <section class="block" id="faq" aria-labelledby="questions">
-      <h2 id="questions">Частые<br> вопросы</h2>
+      <h2 id="questions">Frequently<br> asked questions</h2>
       <div>
         <details>
-          <summary>Какие форматы открывает плеер?</summary>
-          <p>Prosto Player воспроизводит видео MP4, MKV и WebM, музыку MP3, FLAC и WAV, а также другие форматы. Для локальных плейлистов подойдут M3U, M3U8 и PLS в UTF-8.</p>
+          <summary>Which formats can I play?</summary>
+          <p>Prosto Player supports MP4, MKV and WebM video, MP3, FLAC and WAV audio, and many other formats. It also opens local M3U, M3U8 and PLS playlists encoded in UTF-8.</p>
         </details>
         <details>
-          <summary>Как открыть несколько файлов в одном окне?</summary>
-          <p>Выбери Prosto Player приложением по умолчанию, выдели файлы и нажми Enter. Начнёт играть первый выбранный файл. Чтобы добавить треки в конец очереди без прерывания музыки, перетащи их в окно плеера.</p>
+          <summary>How do I open multiple files in one window?</summary>
+          <p>Set Prosto Player as your default player, select the files and press Enter. Playback starts with the first file. To add tracks without interrupting playback, drag them into the player window.</p>
         </details>
         <details>
-          <summary>Как закрепить видео поверх других окон?</summary>
-          <p>Нажми <kbd>T</kbd> или значок булавки вверху окна. Повторное нажатие снимет закрепление. В Linux для этого нужен X11 или XWayland.</p>
+          <summary>How do I change the language?</summary>
+          <p>Click the gear and choose <b>Language</b> to switch between English and Russian. The player remembers your choice. To switch back from Russian, choose <b>Язык → English</b>.</p>
         </details>
         <details>
-          <summary>Нужно ли устанавливать кодеки отдельно?</summary>
-          <p>В комплект Windows входит библиотека libmpv. В Ubuntu при установке через APT система сама скачает нужные библиотеки. Отдельно устанавливать программу FFmpeg не нужно.</p>
+          <summary>How do I keep the video on top?</summary>
+          <p>Press <kbd>T</kbd> or click the pin at the top of the window. Repeat to unpin. On Linux this requires X11 or XWayland.</p>
         </details>
         <details>
-          <summary>Почему Windows показывает «Неизвестный издатель»?</summary>
-          <p>Установщик пока без подписи Authenticode. Скачивай его из официального релиза и <a href="https://github.com/TAZAQ/prosto-player/blob/main/packaging/apt/README.md#проверить-подпись">проверь подпись GPG и контрольную сумму</a>.</p>
+          <summary>Do I need extra codecs?</summary>
+          <p>The Windows package includes libmpv. On Ubuntu, APT installs the required libraries for you. You don’t need to install FFmpeg separately.</p>
+        </details>
+        <details>
+          <summary>Why does Windows show “Unknown publisher”?</summary>
+          <p>The installer doesn’t have an Authenticode signature yet. Download it from the official release and <a href="https://github.com/TAZAQ/prosto-player/blob/main/docs/usage.en.md#verify-downloads">verify the GPG signature and checksum</a>.</p>
         </details>
         <details id="apt">
-          <summary>Где найти ключ и файлы репозитория APT?</summary>
-          <p>Для Ubuntu amd64 доступен <a href="https://github.com/TAZAQ/prosto-player/blob/main/packaging/apt/README.md">подписанный репозиторий</a>. Перед подключением сверь отпечаток ключа с опубликованным в инструкции.</p>
-          <p class="links"><a href="prosto-player.asc">Открытый ключ</a><a href="prosto-player.asc.sig">Подпись автора</a><a href="prosto-player.sources">Источник APT</a><a href="dists/stable/InRelease">InRelease</a><a href="SHA256SUMS">SHA256SUMS</a><a href="SHA256SUMS.asc">Подпись GPG</a></p>
+          <summary>Where can I find the APT key and repository files?</summary>
+          <p>Ubuntu on amd64 supports our <a href="https://github.com/TAZAQ/prosto-player/blob/main/docs/usage.en.md#apt-updates">signed repository</a>. Before adding it, compare the key fingerprint with the one in the instructions.</p>
+          <p class="links"><a href="prosto-player.asc">Public key</a><a href="prosto-player.asc.sig">Maintainer signature</a><a href="prosto-player.sources">APT source</a><a href="dists/stable/InRelease">InRelease</a><a href="SHA256SUMS">SHA256SUMS</a><a href="SHA256SUMS.asc">GPG signature</a></p>
         </details>
       </div>
     </section>
@@ -170,10 +183,10 @@
   <footer>
     <span>Prosto Player · <a href="https://github.com/TAZAQ/prosto-player/blob/main/LICENSE">MIT</a></span>
     <div class="links">
-      <a href="https://github.com/TAZAQ/prosto-player/blob/main/docs/usage.md">Инструкция</a>
+      <a href="https://github.com/TAZAQ/prosto-player/blob/main/docs/usage.en.md">User guide</a>
       <a href="https://github.com/TAZAQ/prosto-player/blob/main/docs/policies.md#code-signing-policy">Code signing policy</a>
       <a href="https://github.com/TAZAQ/prosto-player/blob/main/docs/policies.md#privacy-policy">Privacy policy</a>
-      <a href="https://github.com/TAZAQ/prosto-player/issues">Сообщить об ошибке</a>
+      <a href="https://github.com/TAZAQ/prosto-player/issues">Report a bug</a>
     </div>
   </footer>
 </body>

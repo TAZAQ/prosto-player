@@ -1,3 +1,4 @@
+use crate::tr;
 use std::cmp::Ordering;
 use std::fs;
 use std::io::{self, Read};
@@ -22,11 +23,21 @@ impl Queue {
         let mut error = None;
         for path in paths {
             if let Err(e) = self.append(&path) {
-                error = Some(format!("Не удалось открыть «{}»: {e}", path.display()));
+                error = Some(format!(
+                    "{} «{}»: {e}",
+                    tr("Could not open", "Не удалось открыть"),
+                    path.display()
+                ));
             }
         }
         if self.items.len() == first {
-            return Err(error.unwrap_or_else(|| "Нет доступных аудио- или видеофайлов".into()));
+            return Err(error.unwrap_or_else(|| {
+                tr(
+                    "No playable audio or video files found",
+                    "Нет доступных аудио- или видеофайлов",
+                )
+                .into()
+            }));
         }
         Ok(first)
     }
@@ -61,7 +72,10 @@ impl Queue {
             .take(MAX_BYTES + 1)
             .read_to_string(&mut text)?;
         if text.len() as u64 > MAX_BYTES {
-            return Err(io::Error::other("плейлист больше 8 МиБ"));
+            return Err(io::Error::other(tr(
+                "playlist exceeds 8 MiB",
+                "плейлист больше 8 МиБ",
+            )));
         }
         let base = path.parent().unwrap();
         let lines = text.trim_start_matches('\u{feff}').lines().map(str::trim);

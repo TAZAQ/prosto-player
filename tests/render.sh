@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=24 -t 15 -c:v libx264 -preset ultrafast "$tmp/movie.mkv"
 localedef --no-archive -i ru_RU -f UTF-8 "$tmp/ru_RU.UTF-8"
-XDG_RUNTIME_DIR="$tmp" WINIT_X11_SCALE_FACTOR=1 LIBGL_ALWAYS_SOFTWARE=1 timeout 45 xvfb-run -a -s '-screen 0 1600x900x24' sh -eu -c '
+XDG_RUNTIME_DIR="$tmp" XDG_CONFIG_HOME="$tmp/config" WINIT_X11_SCALE_FACTOR=1 LIBGL_ALWAYS_SOFTWARE=1 timeout 45 xvfb-run -a -s '-screen 0 1600x900x24' sh -eu -c '
     LC_ALL=ru_RU.UTF-8 LOCPATH="$XDG_RUNTIME_DIR" GSETTINGS_BACKEND=memory "$1" "$2" &
     pid=$!
     win=$(timeout 10 xdotool search --sync --onlyvisible --name "movie.mkv.*Prosto Player" | head -1)
@@ -19,6 +19,7 @@ XDG_RUNTIME_DIR="$tmp" WINIT_X11_SCALE_FACTOR=1 LIBGL_ALWAYS_SOFTWARE=1 timeout 
     dialog=$(timeout 8 xdotool search --sync --onlyvisible --classname "^prosto-player$" | head -1)
     test -n "$dialog"
     test "$dialog" != "$win"
+    test "$(xdotool getwindowname "$dialog")" = "Open media files"
     xdotool windowfocus --sync "$dialog" key Escape
     sleep 0.4
     xdotool windowfocus --sync "$win" mousemove --window "$win" 775 539 sleep 0.2 click 1
@@ -41,6 +42,13 @@ XDG_RUNTIME_DIR="$tmp" WINIT_X11_SCALE_FACTOR=1 LIBGL_ALWAYS_SOFTWARE=1 timeout 
             xdotool key a
         done
     done
+    # Switch to Russian at minimum window size, then check the next launch.
+    xdotool windowsize "$win" 480 300 sleep 0.4
+    for pos in "397 264" "235 188" "235 184"; do
+        xdotool mousemove --window "$win" $pos sleep 0.2 click 1 sleep 0.2
+    done
+    test "$(cat "$XDG_CONFIG_HOME/prosto-player/language")" = ru
+    xdotool key Escape windowsize "$win" 1040 610 sleep 0.4
     # Explorer may deliver one selection as concurrent, single-file launches.
     jobs=""
     for i in 10 2 1; do
@@ -56,6 +64,15 @@ XDG_RUNTIME_DIR="$tmp" WINIT_X11_SCALE_FACTOR=1 LIBGL_ALWAYS_SOFTWARE=1 timeout 
         test "$(xdotool getwindowname "$win")" = "Серия $i.mkv — Prosto Player"
         test "$(xdotool search --onlyvisible --name "Prosto Player")" = "$win"
     done
+    xdotool mousemove --window "$win" 1013 28 sleep 0.2 click 1
+    wait "$pid"
+    GSETTINGS_BACKEND=memory "$1" &
+    pid=$!
+    win=$(timeout 8 xdotool search --sync --onlyvisible --name "^Prosto Player$" | head -1)
+    xdotool windowfocus --sync "$win" sleep 0.4 key ctrl+o
+    dialog=$(timeout 8 xdotool search --sync --onlyvisible --name "^Открыть медиафайлы$" | head -1)
+    test -n "$dialog"
+    xdotool windowfocus --sync "$dialog" key Escape sleep 0.4
     xdotool mousemove --window "$win" 1013 28 sleep 0.2 click 1
     wait "$pid"
 ' sh "${CARGO_TARGET_DIR:-target}/debug/prosto-player" "$tmp/movie.mkv"
