@@ -21,7 +21,7 @@ Architecture: $arch
 Section: video
 Priority: optional
 Maintainer: Prosto Player <prosto-player@localhost>
-Depends: libmpv2, libgtk-3-0t64 | libgtk-3-0, libgl1, libegl1, libxkbcommon0, libc6 (>= 2.35), libgcc-s1
+Depends: libmpv2, libgtk-3-0t64 | libgtk-3-0, libgl1, libegl1, libxkbcommon-x11-0, libc6 (>= 2.35), libgcc-s1
 Installed-Size: $(du -sk "$stage/usr" | cut -f1)
 Description: Lightweight local audio and video player based on libmpv
 CONTROL

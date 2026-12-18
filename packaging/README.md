@@ -33,7 +33,7 @@ sudo apt install --no-install-recommends ./dist/prosto-player_0.1.4_amd64.deb
 Для Ubuntu выполни
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-3-dev libegl-dev libmpv-dev desktop-file-utils
+sudo apt install build-essential pkg-config libgtk-3-dev libegl-dev libmpv-dev libxkbcommon-x11-0 desktop-file-utils
 ./packaging/deb.sh
 ```
 
