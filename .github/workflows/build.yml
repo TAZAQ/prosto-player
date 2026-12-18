@@ -65,7 +65,9 @@ jobs:
 
       - name: Compute checksums
         working-directory: dist
-        run: find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+        run: |
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/checksums"
+          mv "$RUNNER_TEMP/checksums" SHA256SUMS
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -80,6 +82,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,5 +112,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" release/* --verify-tag --notes-from-tag \
-            --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY#code-signing-policy)" \
+            --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/policies.md#code-signing-policy)" \
             --title "Prosto Player $GITHUB_REF_NAME"
+
+      - name: Sign checksums and publish APT from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run apt.yml --ref main \
+            -f manifest_sha256="$(sha256sum release/SHA256SUMS | cut -d" " -f1)"

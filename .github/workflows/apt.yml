@@ -1,0 +1,76 @@
+name: Publish signed APT repository
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_sha256:
+        description: SHA-256 of SHA256SUMS from the latest stable release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prosto-player-apt
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: apt-signing
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch and verify the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apt-utils
+          tag=$(gh release view --json tagName --jq .tagName)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$tag" --dir downloads --pattern 'prosto-player*' --pattern 'SHA256SUMS*'
+          packaging/apt/prepare.sh "$tag" "$MANIFEST_SHA256"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Sign release checksums and repository metadata
+        env:
+          APT_SIGNING_SUBKEY: ${{ secrets.APT_SIGNING_SUBKEY }}
+        run: packaging/apt/sign.sh
+
+      - name: Test APT before publication
+        run: tests/apt.sh "file:$PWD/site" "${TAG#v}"
+
+      - name: Attach the checksum signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view --json tagName --jq .tagName)" = "$TAG"
+          if [ ! -f downloads/SHA256SUMS.asc ]; then
+            gh release upload "$TAG" site/SHA256SUMS.asc
+          fi
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  deploy:
+    needs: sign
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment

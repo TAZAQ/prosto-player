@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-labelledby="title description" xml:lang="ru" width="1440" height="1990" viewBox="0 0 1440 1990">
+<title id="title">Как Ubuntu проверяет обновления Prosto Player</title>
+<desc id="description">Личный GPG-ключ автора подписывает тег в Git и подтверждает открытый ключ проекта. В GitHub Secrets хранится только закрытый подключ проекта для подписи SHA256SUMS в GitHub Releases и метаданных APT на GitHub Pages. После сверки отпечатка пользователь указывает открытый ключ в Signed-By для источника Prosto Player. При обновлении индексов APT проверяет подпись InRelease и хеш Packages, а перед установкой или обновлением проверяет хеш DEB. Подпись не доказывает безопасность кода.</desc>
+<defs>
+ <style>
+ text {font-family:Inter,"Segoe UI",Arial,sans-serif;fill:#f4f6fb;font-size:23px}
+ .b {font-weight:600;font-size:28px}
+ .h {font-weight:700;font-size:48px;letter-spacing:-1.6px}
+ .s {font-size:20px;fill:#b8c0ce}
+ .label {font-weight:700;font-size:18px;letter-spacing:1.9px;fill:#99a5b8}
+ .muted {fill:#bdc5d2}
+ .g {fill:#64dfc1}
+ .y {fill:#ffcc7c}
+ .r {fill:#ff627b}
+ .card {fill:#1b1f26;stroke:#353c47;stroke-width:1.5}
+ .sec {font-size:25px;font-weight:600}
+ .link {font-size:19px;fill:#c0c9d6;text-decoration:underline}
+ .flow {stroke:#8190a4;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;fill:none;marker-end:url(#arrow)}
+ .green {stroke:#64dfc1;marker-end:url(#arrow-g)}
+ .thin {stroke:#455162;stroke-width:1.5;fill:none}
+ .good {fill:#142723;stroke:#27584d;stroke-width:1.5}
+ .cmd {font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:23px;font-weight:600;fill:#64dfc1}
+ .row {font-weight:600;font-size:25px}
+ .step {font-size:21px;font-weight:600;fill:#64dfc1}
+ </style>
+ <marker id="arrow" markerWidth="12" markerHeight="12" viewBox="0 0 12 12" orient="auto" markerUnits="userSpaceOnUse" refX="10" refY="6"><path d="M0 0 12 6 0 12Z" fill="#8190a4"/></marker>
+ <marker id="arrow-g" markerWidth="12" markerHeight="12" viewBox="0 0 12 12" orient="auto" markerUnits="userSpaceOnUse" refX="10" refY="6"><path d="M0 0 12 6 0 12Z" fill="#64dfc1"/></marker>
+ <g id="person" fill="none" stroke="#ffcc7c" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="7" r="5"/><path d="M2 24c0-11 20-11 20 0"/></g>
+ <g id="shield" fill="none" stroke="#64dfc1" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"><path d="M2 5 13 1 24 5V13Q24 22 13 27 2 22 2 13Z"/><path d="M8 13l4 4 6-7"/></g>
+ <g id="pkg" fill="none" stroke="#c9d3e2" stroke-width="2.6" stroke-linejoin="round"><path d="M2 9 17 2 32 9 17 16ZM2 9V26L17 34 32 26V9M17 16V34M10 5 25 12V19"/></g>
+ <g id="tag" fill="none" stroke="#d7dfec" stroke-width="2.5" stroke-linejoin="round"><path d="M2 2H18L34 18 18 34 2 18Z"/><circle cx="11" cy="11" r="3"/></g>
+ <g id="code" fill="none" stroke="#d7dfec" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8 1 17 10 26M28 8 37 17 28 26M23 2 15 32"/></g>
+
+ <g id="key" stroke="#ffcc7c" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="10" r="9"/><circle cx="25" cy="8" r="1.6" fill="#ffcc7c" stroke="none"/><path d="M16 16 2 30v5h7v-5h5v-5h4l5-6"/></g>
+ <g id="download" stroke="#c9d3e2" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2v21M8 16l8 8 8-8M2 23v9h28v-9"/></g>
+ <g id="check" stroke="#64dfc1" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12l7 7L24 4"/></g>
+</defs>
+<rect width="1440" height="1990" fill="#0f1115"/>
+<g transform="translate(60 44) scale(1.35)"><path d="M5 2.5 12 6 19 10.1 24 12.5 29 16 21 20.8 15 23.7 5.2 29.5 5 23 5.4 16 5 10Z" fill="#ff0033" stroke="white" stroke-width="2" stroke-linejoin="round"/></g>
+<text x="121" y="75" class="b">Prosto Player</text>
+<rect x="1058" y="44" width="322" height="46" rx="23" fill="#321b25" stroke="#693044"/>
+<circle cx="1087" cy="67" r="5" fill="#ff627b"/>
+<text x="1107" y="74" class="s r" style="font-weight:600">Ubuntu · APT · amd64</text>
+<text x="60" y="161" class="h">Как Ubuntu проверяет обновления</text>
+<text x="60" y="208" class="muted">APT проверяет подпись репозитория, затем сверяет контрольные суммы индекса и пакета.</text>
+
+<text x="60" y="276" class="label r">01</text>
+<text x="112" y="278" class="sec">Два ключа · кто что подписывает</text>
+<path d="M585 270H1380" class="thin"/>
+<rect x="60" y="308" width="630" height="176" rx="18" class="card"/>
+<use xlink:href="#key" x="88" y="331"/>
+<text x="143" y="361" class="b y">Личный GPG-ключ автора</text>
+<text x="88" y="410" class="muted">Автор подписывает тег версии в Git и отдельно</text>
+<text x="88" y="445" class="muted">подтверждает открытый ключ проекта.</text>
+<rect x="750" y="308" width="630" height="176" rx="18" class="good"/>
+<use xlink:href="#shield" x="778" y="335"/>
+<text x="826" y="361" class="b g">GPG-ключ проекта</text>
+<text x="778" y="410" class="muted">В GitHub Secrets — только подключ для подписи.</text>
+<text x="778" y="445" class="muted">Доступ через apt-signing только из ветки main.</text>
+
+<text x="60" y="552" class="label r">02</text>
+<text x="112" y="554" class="sec">Каждый выпуск · сборка и публикация</text>
+<path d="M660 546H1380" class="thin"/>
+<rect x="60" y="584" width="398" height="132" rx="18" class="card"/>
+<use xlink:href="#tag" x="87" y="608"/>
+<text x="142" y="637" class="b">Подписанный тег</text>
+<text x="88" y="681" class="muted">Указывает на коммит.</text>
+<path d="M468 650H513" class="flow"/>
+<rect x="523" y="584" width="857" height="132" rx="18" class="card"/>
+<use xlink:href="#code" x="551" y="608"/>
+<text x="608" y="637" class="b">GitHub Actions</text>
+<text x="551" y="681" class="muted">Тестирует код из тега и собирает пакет prosto-player для Ubuntu.</text>
+<path d="M951 716V749H259V778" class="flow"/>
+<path d="M951 749V778" class="flow green"/>
+<circle cx="951" cy="749" r="5" fill="#64dfc1"/>
+
+<rect x="60" y="788" width="398" height="366" rx="18" class="card"/>
+<text x="88" y="830" class="label">РУЧНАЯ ЗАГРУЗКА</text>
+<use xlink:href="#download" x="88" y="852"/>
+<text x="141" y="881" class="b">GitHub Releases</text>
+<text x="88" y="931" class="muted">SHA256SUMS хранит хеши.</text>
+<text x="88" y="966" class="muted">Отдельная подпись списка</text>
+<text x="88" y="1001" class="muted">в файле <tspan class="g">SHA256SUMS.asc</tspan>.</text>
+<path d="M88 1032H430" class="thin"/>
+<text x="88" y="1080" class="muted">Сначала проверь подпись,</text>
+<text x="88" y="1115" class="muted">затем сверь хеш пакета.</text>
+
+<rect x="523" y="788" width="857" height="366" rx="18" class="good"/>
+<text x="551" y="830" class="label g">РЕПОЗИТОРИЙ APT</text>
+<path d="M573 887V912" class="flow green"/>
+<path d="M573 947V972" class="flow green"/>
+<path d="M573 1007V1032" class="flow green"/>
+<path d="M573 1067V1092" class="flow green"/>
+<g fill="#27584d" stroke="#64dfc1" stroke-width="1.5">
+<circle cx="573" cy="870" r="16"/><circle cx="573" cy="930" r="16"/><circle cx="573" cy="990" r="16"/>
+<circle cx="573" cy="1050" r="16"/><circle cx="573" cy="1110" r="16"/>
+</g>
+<g text-anchor="middle">
+<text x="573" y="877" class="step">1</text><text x="573" y="937" class="step">2</text>
+<text x="573" y="997" class="step">3</text><text x="573" y="1057" class="step">4</text>
+<text x="573" y="1117" class="step">5</text>
+</g>
+<text x="613" y="878" class="row">Пакет DEB</text><text x="838" y="878" class="muted">Файл программы для установки.</text>
+<text x="613" y="938" class="row">Packages</text><text x="838" y="938" class="muted">Индекс с версией и SHA-256 пакета.</text>
+<text x="613" y="998" class="row">Release</text><text x="838" y="998" class="muted">Содержит SHA-256 индекса Packages.</text>
+<text x="613" y="1058" class="row g">InRelease</text><text x="838" y="1058" class="muted">Файл Release с подписью GPG.</text>
+<text x="613" y="1118" class="row">GitHub Pages</text><a xlink:href="https://tazaq.github.io/prosto-player/"><text x="838" y="1118" style="fill:#64dfc1;text-decoration:underline">tazaq.github.io/prosto-player/</text></a>
+
+<text x="60" y="1222" class="label r">03</text>
+<text x="112" y="1224" class="sec">Один раз на компьютере · подключение источника</text>
+<path d="M827 1216H1380" class="thin"/>
+<rect x="60" y="1254" width="630" height="175" rx="18" class="card"/>
+<text x="88" y="1304" class="b y">Проверь ключ prosto-player.asc</text>
+<text x="88" y="1351" class="muted">Сверь полный отпечаток по доверенному</text>
+<text x="88" y="1386" class="muted">каналу и проверь подпись автора на ключе.</text>
+<path d="M700 1341H740" class="flow green"/>
+<rect x="750" y="1254" width="630" height="175" rx="18" class="good"/>
+<text x="778" y="1304" class="b g">Укажи ключ в Signed-By</text>
+<text x="778" y="1351" class="muted">В настройках APT привяжи этот ключ только</text>
+<text x="778" y="1386" class="muted">к источнику Prosto Player на GitHub Pages.</text>
+
+<text x="60" y="1497" class="label r">04</text>
+<text x="112" y="1499" class="sec">Установка и обновления · что проверяет APT</text>
+<path d="M748 1491H1380" class="thin"/>
+<rect x="60" y="1529" width="1320" height="94" rx="18" class="good"/>
+<text x="88" y="1585" class="cmd">sudo apt update</text>
+<path d="M377 1549V1603" stroke="#27584d" stroke-width="2"/>
+<text x="413" y="1584" class="muted">APT проверяет подпись InRelease и сверяет хеш индекса Packages.</text>
+<path d="M720 1623V1650H375V1668" class="flow green"/>
+<path d="M720 1650H1065V1668" class="flow green"/>
+<circle cx="720" cy="1650" r="5" fill="#64dfc1"/>
+<rect x="60" y="1678" width="630" height="125" rx="18" class="card"/>
+<text x="88" y="1724" class="cmd">sudo apt install prosto-player</text>
+<text x="88" y="1768" class="muted">Первая установка плеера.</text>
+<rect x="750" y="1678" width="630" height="125" rx="18" class="card"/>
+<text x="778" y="1724" class="cmd">sudo apt upgrade</text>
+<text x="778" y="1768" class="muted">Обновление пакетов, включая плеер.</text>
+
+<rect x="60" y="1831" width="1320" height="96" rx="18" fill="#172129" stroke="#334552" stroke-width="1.5"/>
+<use xlink:href="#check" x="88" y="1851"/>
+<text x="132" y="1870">Перед установкой APT сверяет SHA-256 скачанного DEB с хешем в проверенном индексе.</text>
+<text x="132" y="1906" class="muted">Подпись подтверждает источник и целостность данных. Она не гарантирует безопасность кода.</text>
+
+<text x="60" y="1969" class="s">Подробнее</text>
+<a xlink:href="https://manpages.ubuntu.com/manpages/noble/man8/apt-secure.8.html"><text x="212" y="1969" class="link">Проверка APT</text></a>
+<a xlink:href="https://manpages.ubuntu.com/manpages/noble/man5/sources.list.5.html"><text x="450" y="1969" class="link">Настройка Signed-By</text></a>
+<a xlink:href="https://github.com/TAZAQ/prosto-player/actions/workflows/build.yml"><text x="812" y="1969" class="link">Сборка на GitHub</text></a>
+<a xlink:href="https://github.com/TAZAQ/prosto-player/releases"><text x="1380" y="1969" text-anchor="end" class="link">Релизы Prosto Player</text></a>
+</svg>
