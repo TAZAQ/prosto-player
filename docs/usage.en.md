@@ -35,6 +35,8 @@ Folders are read one level deep. Local M3U, M3U8 and PLS playlists must use UTF-
 | Fit, crop or stretch to 21:9 | A |
 | Playback speed from 0.25× to 3× | Click the speed or use Shift + comma and Shift + period for 0.05 steps |
 
+When you pause or resume a video, an icon appears in the center for about half a second. Stepping through frames clears the icon immediately.
+
 Double-click the video to toggle full screen without changing playback. A single click takes effect after a short delay. Press Space or the play button to pause immediately.
 
 **Stereo** mixes multichannel audio down to two channels for headphones. Turn it off in Settings for automatic channel selection.

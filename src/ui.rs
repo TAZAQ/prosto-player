@@ -34,6 +34,36 @@ fn rect(center: Pos2, w: f32, h: f32) -> Rect {
     Rect::from_center_size(center, vec2(w, h))
 }
 
+fn playback_indicator(ui: &Ui, paused: bool, progress: f32) {
+    let screen = ui.max_rect();
+    let center = screen.center();
+    let radius = (screen.height() * 0.06).clamp(26., 44.) * (1. + 0.24 * progress);
+    let opacity = remap_clamp(progress, 0.25..=1., 1.0..=0.0);
+    let white = Color32::from_white_alpha((255. * opacity) as u8);
+    let painter = ui.painter();
+    painter.circle_filled(
+        center,
+        radius,
+        Color32::from_black_alpha((160. * opacity) as u8),
+    );
+    if paused {
+        for side in [-1., 1.] {
+            let bar = center + vec2(side * radius * 0.2, 0.);
+            painter.rect_filled(rect(bar, radius * 0.2, radius * 0.76), 1, white);
+        }
+    } else {
+        painter.add(Shape::convex_polygon(
+            vec![
+                center + vec2(-0.25, -0.42) * radius,
+                center + vec2(0.47, 0.) * radius,
+                center + vec2(-0.25, 0.42) * radius,
+            ],
+            white,
+            Stroke::NONE,
+        ));
+    }
+}
+
 fn button(ui: &mut Ui, pos: Pos2, text: &str, hint: &str, active: bool) -> bool {
     let (font, width) = match text {
         "▶" | "⏸" => (FontId::proportional(26.), 38.),
@@ -245,6 +275,15 @@ impl App {
         if visible {
             self.header(ui);
             self.transport(ui);
+            if let Some(start) = self.player.last_toggle {
+                let progress = start.elapsed().as_secs_f32() / 0.46;
+                if video.is_some() && progress < 1. {
+                    playback_indicator(ui, self.player.paused, progress);
+                    ctx.request_repaint_after(Duration::from_millis(16));
+                } else {
+                    self.player.last_toggle = None;
+                }
+            }
             self.popup(ui);
         }
         if !self.fullscreen && !ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {

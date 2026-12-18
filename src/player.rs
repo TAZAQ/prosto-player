@@ -23,6 +23,7 @@ pub struct Player {
     zoom: f64,
     pending_seek: Option<f64>,
     pub pending_toggle: Option<Instant>,
+    pub last_toggle: Option<Instant>,
     pub toast: Option<(String, Instant)>,
 }
 
@@ -71,6 +72,7 @@ impl Player {
             zoom: 0.,
             pending_seek: None,
             pending_toggle: None,
+            last_toggle: None,
             toast: None,
         })
     }
@@ -156,6 +158,8 @@ impl Player {
     pub fn pause(&mut self, paused: bool) {
         self.pending_toggle = None;
         if self.check(self.engine.set_paused(paused)) {
+            self.last_toggle =
+                (self.video_ratio.is_some() && self.paused != paused).then(Instant::now);
             self.paused = paused;
         }
     }
@@ -182,6 +186,7 @@ impl Player {
     pub fn step_frame(&mut self, forward: bool) {
         if self.paused && self.video_ratio.is_some() && !self.finished {
             self.pending_toggle = None;
+            self.last_toggle = None;
             let command = if forward {
                 "frame-step"
             } else {

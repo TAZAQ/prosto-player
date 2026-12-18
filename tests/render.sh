@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 cargo build --locked
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=24 -t 15 -c:v libx264 -preset ultrafast "$tmp/movie.mkv"
+ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=24 -vf drawbox=x=580:y=300:w=120:h=120:c=gray:t=fill -t 15 -c:v libx264 -preset ultrafast "$tmp/movie.mkv"
 localedef --no-archive -i ru_RU -f UTF-8 "$tmp/ru_RU.UTF-8"
 XDG_RUNTIME_DIR="$tmp" XDG_CONFIG_HOME="$tmp/config" WINIT_X11_SCALE_FACTOR=1 LIBGL_ALWAYS_SOFTWARE=1 timeout 45 xvfb-run -a -s '-screen 0 1600x900x24' sh -eu -c '
     LC_ALL=ru_RU.UTF-8 LOCPATH="$XDG_RUNTIME_DIR" GSETTINGS_BACKEND=memory "$1" "$2" &
@@ -13,7 +13,19 @@ XDG_RUNTIME_DIR="$tmp" XDG_CONFIG_HOME="$tmp/config" WINIT_X11_SCALE_FACTOR=1 LI
     win=$(timeout 10 xdotool search --sync --onlyvisible --name "movie.mkv.*Prosto Player" | head -1)
     test -n "$win"
     sleep 0.6
-    xdotool windowfocus --sync "$win" key space
+    # Sample the two pause bars and their gap against the gray patch.
+    indicator() {
+        import -window "$win" -crop "17x1+512+305" +repage \
+            -format "%[fx:p{0,0}.g>0.75]%[fx:p{8,0}.g>0.75]%[fx:p{16,0}.g>0.75]" info:
+    }
+    test "$(indicator)" = 000
+    xdotool windowfocus --sync "$win" key space sleep 0.1
+    test "$(indicator)" = 101
+    sleep 0.5
+    test "$(indicator)" = 000
+    xdotool key k sleep 0.1
+    test "$(indicator)" = 111
+    xdotool key space
     # Even cancelling the GTK dialog used to break fractional mpv seek arguments.
     xdotool key ctrl+o
     dialog=$(timeout 8 xdotool search --sync --onlyvisible --classname "^prosto-player$" | head -1)
