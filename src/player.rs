@@ -22,6 +22,7 @@ pub struct Player {
     pub video_ratio: Option<f32>,
     zoom: f64,
     pending_seek: Option<f64>,
+    pub pending_toggle: Option<Instant>,
     pub toast: Option<(String, Instant)>,
 }
 
@@ -69,6 +70,7 @@ impl Player {
             video_ratio: None,
             zoom: 0.,
             pending_seek: None,
+            pending_toggle: None,
             toast: None,
         })
     }
@@ -138,6 +140,7 @@ impl Player {
         self.queue.remove(i);
         if active {
             if self.queue.items.is_empty() {
+                self.pending_toggle = None;
                 self.check(self.engine.stop());
                 self.video_ratio = None;
                 self.duration = 0.;
@@ -151,6 +154,7 @@ impl Player {
     }
 
     pub fn pause(&mut self, paused: bool) {
+        self.pending_toggle = None;
         if self.check(self.engine.set_paused(paused)) {
             self.paused = paused;
         }
@@ -172,6 +176,18 @@ impl Player {
             self.pending_seek = Some(seconds);
         } else {
             self.check(self.engine.seek_absolute(seconds));
+        }
+    }
+
+    pub fn step_frame(&mut self, forward: bool) {
+        if self.paused && self.video_ratio.is_some() && !self.finished {
+            self.pending_toggle = None;
+            let command = if forward {
+                "frame-step"
+            } else {
+                "frame-back-step"
+            };
+            self.check(self.engine.command(command, &[]));
         }
     }
 
@@ -281,6 +297,7 @@ impl Player {
                 | PlaybackEvent::Ended {
                     reason: EndReason::Eof,
                 } => {
+                    self.pending_toggle = None;
                     let Some(i) = self.queue.current else {
                         continue;
                     };

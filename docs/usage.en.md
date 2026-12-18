@@ -23,6 +23,7 @@ Folders are read one level deep. Local M3U, M3U8 and PLS playlists must use UTF-
 | Action | Shortcut |
 | --- | --- |
 | Play or pause | Space, K or click the video |
+| Previous or next frame while paused | Comma or period without Shift |
 | Seek 5 seconds | ← or → |
 | Volume | ↑, ↓ or mouse wheel |
 | Mute or unmute | M |
@@ -32,7 +33,9 @@ Folders are read one level deep. Local M3U, M3U8 and PLS playlists must use UTF-
 | Close menu or exit full screen | Esc |
 | Always on top | T or the pin icon. Requires X11 or XWayland on Linux |
 | Fit, crop or stretch to 21:9 | A |
-| Playback speed from 0.25× to 3× | Click the speed or use comma and period for 0.05 steps |
+| Playback speed from 0.25× to 3× | Click the speed or use Shift + comma and Shift + period for 0.05 steps |
+
+Double-click the video to toggle full screen without changing playback. A single click takes effect after a short delay. Press Space or the play button to pause immediately.
 
 **Stereo** mixes multichannel audio down to two channels for headphones. Turn it off in Settings for automatic channel selection.
 

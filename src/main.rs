@@ -233,8 +233,10 @@ impl App {
                     });
                     p.notify(p.aspect.label());
                 }
-                Key::Period => p.set_speed(p.speed + 0.05),
-                Key::Comma => p.set_speed(p.speed - 0.05),
+                Key::Period | Key::Comma if mods.shift_only() => {
+                    p.set_speed(p.speed + if key == Key::Period { 0.05 } else { -0.05 });
+                }
+                Key::Period | Key::Comma if mods.is_none() => p.step_frame(key == Key::Period),
                 Key::N => p.step(1),
                 Key::P => p.step(-1),
                 Key::ArrowRight | Key::ArrowLeft if !p.finished && p.queue.current.is_some() => {

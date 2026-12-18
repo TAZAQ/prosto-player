@@ -32,6 +32,17 @@ XDG_RUNTIME_DIR="$tmp" XDG_CONFIG_HOME="$tmp/config" WINIT_X11_SCALE_FACTOR=1 LI
     sleep 0.6
     test "$(played 620)" = 0
     test "$(played 350)" = 1
+    # The first click of a double-click must never resume a paused frame.
+    frame() {
+        import -window "$win" -crop "480x240+200+150" -depth 8 rgb:- | cksum
+    }
+    paused=$(frame)
+    xdotool mousemove --window "$win" 420 300 sleep 0.2 click --repeat 2 --delay 140 1 sleep 0.4 key Escape sleep 0.4
+    test "$(frame)" = "$paused"
+    xdotool key period sleep 0.35
+    test "$(frame)" != "$paused"
+    xdotool key comma sleep 0.45
+    test "$(frame)" = "$paused"
     for size in "1040 610" "480 300" "1470 630" "1280 720" "1040 610"; do
         xdotool windowmove "$win" 0 0 windowsize "$win" $size
         for mode in original crop stretch; do

@@ -1,7 +1,7 @@
 use crate::{App, Cmd, Panel, plugins, video::Aspect};
 use crate::{locale, tr};
 use eframe::egui::*;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const TEXT: Color32 = Color32::WHITE;
 const SUB: Color32 = Color32::from_gray(180);
@@ -213,12 +213,23 @@ impl App {
         let ctx = ui.ctx().clone();
         let video = self.player.video_ratio;
         let surface = ui.interact(screen, ui.id().with("screen"), Sense::click());
-        if surface.clicked() {
-            if self.panel.take().is_none() && self.player.queue.current.is_some() {
-                self.toggle_play();
-            }
+        if surface.clicked_by(PointerButton::Primary) {
+            let closed_panel = self.panel.take().is_some();
             if surface.double_clicked() {
+                self.player.pending_toggle = None;
                 self.toggle_fullscreen(&ctx);
+            } else if !closed_panel && self.player.queue.current.is_some() {
+                // Wait out egui's double-click window before touching playback.
+                let delay = ctx.options(|o| o.input_options.max_double_click_delay);
+                self.player.pending_toggle = Some(Instant::now() + Duration::from_secs_f64(delay));
+            }
+        }
+        if let Some(deadline) = self.player.pending_toggle {
+            if let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+                ctx.request_repaint_after(remaining);
+            } else {
+                self.player.pending_toggle = None;
+                self.toggle_play();
             }
         }
         if let Some(ratio) = video {
