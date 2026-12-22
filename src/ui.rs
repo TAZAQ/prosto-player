@@ -1,4 +1,9 @@
-use crate::{App, Cmd, Panel, plugins, video::Aspect};
+use crate::{
+    App, Cmd, Panel,
+    plugins::v1::{Element, Message},
+    queue::Item,
+    video::Aspect,
+};
 use crate::{locale, tr};
 use eframe::egui::*;
 use std::time::{Duration, Instant};
@@ -890,12 +895,20 @@ impl App {
                         }
                     });
                 });
-                for source in plugins::SOURCES {
-                    match source(ui) {
-                        Some(Ok(paths)) => p.add(paths, false),
-                        Some(Err(message)) => p.notify(message),
-                        None => {}
-                    }
+                if !self.plugins.is_empty() {
+                    ScrollArea::vertical()
+                        .id_salt("plugins")
+                        .max_height(ui.available_height() / 2.)
+                        .min_scrolled_height(0.)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            for (i, plugin) in self.plugins.iter_mut().enumerate() {
+                                let actions = ui.push_id(i, |ui| plugin_view(ui, &mut plugin.view));
+                                for action in actions.inner {
+                                    plugin.send(action);
+                                }
+                            }
+                        });
                 }
                 ui.add_space(8.);
                 ui.separator();
@@ -909,13 +922,11 @@ impl App {
                     );
                 }
                 let mut remove = None;
-                ScrollArea::vertical().show_rows(ui, 40., p.queue.items.len(), |ui, range| {
+                let list = ScrollArea::vertical().min_scrolled_height(0.);
+                list.show_rows(ui, 40., p.queue.items.len(), |ui, range| {
                     for i in range {
                         ui.horizontal(|ui| {
-                            let name = p.queue.items[i]
-                                .file_name()
-                                .unwrap_or_default()
-                                .to_string_lossy();
+                            let name = p.queue.items[i].title();
                             let active = Some(i) == p.queue.current;
                             let num = if active {
                                 "▶".to_owned()
@@ -927,9 +938,13 @@ impl App {
                                 .selected(active)
                                 .truncate()
                                 .corner_radius(7);
+                            let hint = match &p.queue.items[i] {
+                                Item::Local(path) => path.display().to_string(),
+                                Item::Stream { .. } => name,
+                            };
                             if ui
                                 .add_sized([ui.available_width() - 42., 40.], row)
-                                .on_hover_text(p.queue.items[i].display().to_string())
+                                .on_hover_text(hint)
                                 .clicked()
                             {
                                 p.play(i);
@@ -945,7 +960,9 @@ impl App {
                     }
                 });
                 if let Some(i) = remove {
-                    p.remove(i);
+                    if let Some(Item::Stream { plugin, stream }) = p.remove(i) {
+                        self.plugins[plugin].send(Message::Removed { id: stream.id });
+                    }
                     if p.queue.items.is_empty() {
                         ui.ctx()
                             .send_viewport_cmd(Cmd::Title("Prosto Player".into()));
@@ -954,6 +971,59 @@ impl App {
             }
         }
     }
+}
+
+// The plugin answers later, so a check mark changes here at once.
+fn plugin_view(ui: &mut Ui, view: &mut [Element]) -> Vec<Message> {
+    let mut actions = Vec::new();
+    for element in view {
+        match element {
+            Element::Text { text } => {
+                ui.label(text.as_str());
+            }
+            Element::Input { id, hint, button } => {
+                let key = ui.id().with(&*id);
+                let mut text: String = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+                let submit = ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let clicked = ui.button(button.as_str()).clicked();
+                        let field = TextEdit::singleline(&mut text)
+                            .id(key)
+                            .hint_text(hint.as_str())
+                            .desired_width(f32::INFINITY);
+                        let field = ui.add(field);
+                        clicked || field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
+                    })
+                });
+                if submit.inner.inner {
+                    actions.push(Message::Submit {
+                        id: id.clone(),
+                        text: text.clone(),
+                    });
+                }
+                ui.data_mut(|d| d.insert_temp(key, text));
+            }
+            Element::Button { id, text } => {
+                let button = ui.push_id(&*id, |ui| ui.button(text.as_str()));
+                if button.inner.clicked() {
+                    actions.push(Message::Click { id: id.clone() });
+                }
+            }
+            Element::Check { id, text, on } => {
+                let check = ui.push_id(&*id, |ui| ui.checkbox(on, text.as_str()));
+                if check.inner.changed() {
+                    actions.push(Message::Check {
+                        id: id.clone(),
+                        on: *on,
+                    });
+                }
+            }
+            Element::Progress { value } => {
+                ui.add(ProgressBar::new(*value).desired_height(6.).fill(ACCENT));
+            }
+        }
+    }
+    actions
 }
 
 fn resize_edges(ui: &Ui) {

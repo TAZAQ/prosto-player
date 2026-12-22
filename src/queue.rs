@@ -1,4 +1,4 @@
-use crate::tr;
+use crate::{plugins::v1::Stream, tr};
 use std::cmp::Ordering;
 use std::fs;
 use std::io::{self, Read};
@@ -11,9 +11,27 @@ const MEDIA: &[&str] = &[
 ];
 const PLAYLISTS: &[&str] = &["m3u", "m3u8", "pls"];
 
+pub enum Item {
+    Local(PathBuf),
+    Stream { plugin: usize, stream: Stream },
+}
+
+impl Item {
+    pub fn title(&self) -> String {
+        match self {
+            Self::Local(path) => path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            Self::Stream { stream, .. } => stream.title.clone(),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Queue {
-    pub items: Vec<PathBuf>,
+    pub items: Vec<Item>,
     pub current: Option<usize>,
 }
 
@@ -49,18 +67,19 @@ impl Queue {
         }
         let meta = path.metadata()?;
         if meta.is_dir() {
-            let start = self.items.len();
+            let mut files = Vec::new();
             for entry in fs::read_dir(path)?.flatten() {
                 let file = entry.path();
                 if matches_extension(&file, MEDIA) && file.is_file() {
-                    self.items.push(file);
+                    files.push(file);
                 }
             }
-            self.items[start..].sort_unstable_by(|a, b| natural_order(a, b));
+            files.sort_unstable_by(|a, b| natural_order(a, b));
+            self.items.extend(files.into_iter().map(Item::Local));
         } else if meta.is_file() && matches_extension(&path, PLAYLISTS) {
             self.append_playlist(&path)?;
         } else if meta.is_file() {
-            self.items.push(path);
+            self.items.push(Item::Local(path));
         }
         Ok(())
     }
@@ -84,7 +103,7 @@ impl Queue {
                 return;
             };
             if !matches_extension(&file, PLAYLISTS) && file.is_file() {
-                self.items.push(file);
+                self.items.push(Item::Local(file));
             }
         };
         if matches_extension(path, &["pls"]) {
@@ -101,15 +120,16 @@ impl Queue {
         Ok(())
     }
 
-    pub fn remove(&mut self, index: usize) {
-        if index < self.items.len() {
-            self.items.remove(index);
-            self.current = match self.current {
-                Some(i) if i == index => None,
-                Some(i) if i > index => Some(i - 1),
-                current => current,
-            };
+    pub fn remove(&mut self, index: usize) -> Option<Item> {
+        if index >= self.items.len() {
+            return None;
         }
+        self.current = match self.current {
+            Some(i) if i == index => None,
+            Some(i) if i > index => Some(i - 1),
+            current => current,
+        };
+        Some(self.items.remove(index))
     }
 }
 
@@ -220,12 +240,19 @@ mod tests {
             "[playlist]\nFile2=Серия 10.mp4\nTitle1=track\nfile1=Серия 2.MKV",
         )
         .unwrap();
+        let paths = |items: &[Item]| -> Vec<PathBuf> {
+            let path = |item: &Item| match item {
+                Item::Local(path) => path.clone(),
+                Item::Stream { stream, .. } => panic!("{}", stream.url),
+            };
+            items.iter().map(path).collect()
+        };
         let mut q = Queue::default();
         assert_eq!(q.add(vec![dir.clone()]), Ok(0));
-        assert_eq!(q.items, [&a, &b].map(PathBuf::clone));
+        assert_eq!(paths(&q.items), [&a, &b].map(PathBuf::clone));
         q.current = Some(1);
         assert_eq!(q.add(vec![m3u, c.clone(), pls]), Ok(2));
-        assert_eq!(q.items[2..], [b.clone(), a.clone(), c, a, b]);
+        assert_eq!(paths(&q.items[2..]), [b.clone(), a.clone(), c, a, b]);
         assert!(q.add(vec![file("missing")]).is_err());
         assert_eq!(q.current, Some(1));
         q.remove(0);

@@ -1,7 +1,8 @@
 use crate::tr;
 use crate::{
+    plugins::v1::Stream,
     pulse::{self, Pulse},
-    queue::Queue,
+    queue::{Item, Queue},
     video::{self, Aspect},
 };
 use eframe::egui;
@@ -76,6 +77,7 @@ impl Player {
         engine.observe("time-pos", PropertyFormat::Double)?;
         engine.observe("duration", PropertyFormat::Double)?;
         engine.observe("video-dec-params/aspect", PropertyFormat::Double)?;
+        engine.observe("eof-reached", PropertyFormat::Flag)?;
         // Levels are measured before mpv's audio buffer. The other 20 ms were tuned by ear.
         let buffer = engine.get_property::<f64>("audio-buffer").unwrap_or(0.2);
         Ok(Self {
@@ -120,7 +122,36 @@ impl Player {
     }
 
     pub fn add(&mut self, paths: Vec<PathBuf>, play_now: bool) {
-        match self.queue.add(paths) {
+        let added = self.queue.add(paths);
+        self.added(added, play_now);
+    }
+
+    /// Hands the streams back if they are rejected.
+    pub fn add_streams(&mut self, plugin: usize, streams: Vec<Stream>) -> Result<(), Vec<Stream>> {
+        // mpv would also accept file paths and its own pseudo-protocols here.
+        if let Some(bad) = streams
+            .iter()
+            .find(|s| !s.url.starts_with("http://") && !s.url.starts_with("https://"))
+        {
+            self.notify(format!(
+                "{} «{}»: {}",
+                tr("Could not open", "Не удалось открыть"),
+                bad.title,
+                tr("expected an HTTP address", "нужен адрес HTTP")
+            ));
+            return Err(streams);
+        }
+        let first = self.queue.items.len();
+        let items = streams.into_iter();
+        self.queue
+            .items
+            .extend(items.map(|stream| Item::Stream { plugin, stream }));
+        self.added(Ok(first), false);
+        Ok(())
+    }
+
+    fn added(&mut self, added: Result<usize, String>, play_now: bool) {
+        match added {
             Ok(first) if play_now || self.finished || self.queue.current.is_none() => {
                 self.play(first)
             }
@@ -136,28 +167,39 @@ impl Player {
     pub fn title(&self) -> String {
         self.queue
             .current
-            .and_then(|i| self.queue.items[i].file_name())
-            .map(|s| s.to_string_lossy().into_owned())
+            .map(|i| self.queue.items[i].title())
             .unwrap_or_else(|| "Prosto Player".into())
     }
 
     pub fn play(&mut self, i: usize) {
-        let Some(path) = self.queue.items.get(i) else {
+        let Some(item) = self.queue.items.get(i) else {
             return;
         };
-        let Some(path) = path.to_str() else {
+        let source = match item {
+            Item::Local(path) => path.to_str(),
+            Item::Stream { stream, .. } => Some(stream.url.as_str()),
+        };
+        let Some(source) = source else {
             self.notify(tr(
                 "File paths must use UTF-8",
                 "Путь к файлу должен быть в UTF-8",
             ));
             return;
         };
+        let keep_open = match item {
+            Item::Local(_) => "no",
+            Item::Stream { .. } => "yes",
+        };
         // The next track may have other channels. The filter is rebuilt once they are known.
-        let path = path.to_owned();
+        let source = source.to_owned();
         self.unmeter();
         self.loaded = false;
         self.pulse.reset();
-        let result = self.engine.load(&path);
+        // Set after loading: the previous stream may still be held at its end.
+        let result = self
+            .engine
+            .load(&source)
+            .and_then(|()| self.engine.set_property("keep-open", keep_open));
         if self.check(result) {
             self.pending_seek = None;
             self.queue.current = Some(i);
@@ -222,9 +264,9 @@ impl Player {
         self.engine.get_property("af-metadata/v").ok()
     }
 
-    pub fn remove(&mut self, i: usize) {
+    pub fn remove(&mut self, i: usize) -> Option<Item> {
         let active = self.queue.current == Some(i);
-        self.queue.remove(i);
+        let removed = self.queue.remove(i);
         if active {
             if self.queue.items.is_empty() {
                 self.pending_toggle = None;
@@ -238,6 +280,7 @@ impl Player {
                 self.play(i.min(self.queue.items.len() - 1));
             }
         }
+        removed
     }
 
     pub fn pause(&mut self, paused: bool) {
@@ -352,6 +395,45 @@ impl Player {
         }
     }
 
+    // mpv reports a lost connection as a normal end. keep-open holds a stream there,
+    // so the position can be compared with the duration.
+    fn stream_ended(&mut self) {
+        if !self.engine.get_property("eof-reached").unwrap_or(false) {
+            return;
+        }
+        self.position = self.engine.position().unwrap_or(self.position);
+        self.ended(self.duration - self.position > 5.);
+        if self.finished {
+            self.check(self.engine.stop());
+        }
+    }
+
+    fn ended(&mut self, failed: bool) {
+        self.pending_toggle = None;
+        let Some(i) = self.queue.current else {
+            return;
+        };
+        if failed {
+            self.notify(format!(
+                "{} «{}»",
+                tr("Could not play", "Не удалось воспроизвести"),
+                self.title()
+            ));
+        }
+        // Stay on a broken stream so that the user can retry it.
+        let hold = failed && matches!(self.queue.items[i], Item::Stream { .. });
+        if !hold && i + 1 < self.queue.items.len() {
+            self.play(i + 1);
+        } else {
+            self.paused = true;
+            self.finished = true;
+            if !hold {
+                self.position = self.duration;
+            }
+            self.video_ratio = None;
+        }
+    }
+
     pub fn events(&mut self, ctx: &egui::Context) {
         for event in self.engine.pump_events() {
             match event {
@@ -384,30 +466,15 @@ impl Player {
                         self.title()
                     )));
                 }
-                PlaybackEvent::Failed { .. }
-                | PlaybackEvent::Ended {
+                PlaybackEvent::PropertyChanged {
+                    name,
+                    value: PropertyValue::Flag(true),
+                    ..
+                } if name == "eof-reached" => self.stream_ended(),
+                PlaybackEvent::Failed { .. } => self.ended(true),
+                PlaybackEvent::Ended {
                     reason: EndReason::Eof,
-                } => {
-                    self.pending_toggle = None;
-                    let Some(i) = self.queue.current else {
-                        continue;
-                    };
-                    if matches!(event, PlaybackEvent::Failed { .. }) {
-                        self.notify(format!(
-                            "{} «{}»",
-                            tr("Could not play", "Не удалось воспроизвести"),
-                            self.title()
-                        ));
-                    }
-                    if i + 1 < self.queue.items.len() {
-                        self.play(i + 1);
-                    } else {
-                        self.paused = true;
-                        self.finished = true;
-                        self.position = self.duration;
-                        self.video_ratio = None;
-                    }
-                }
+                } => self.ended(false),
                 _ => {}
             }
         }
@@ -415,8 +482,166 @@ impl Player {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+    use std::{
+        io::{Read, Write},
+        net::{Ipv4Addr, TcpListener},
+        thread,
+        time::Duration,
+    };
+
+    pub fn headless() -> Player {
+        let engine = configured()
+            .property("ao", "null")
+            .property("vo", "null")
+            .build()
+            .unwrap();
+        Player::from_engine(engine).unwrap()
+    }
+
+    fn silence(seconds: u32) -> Vec<u8> {
+        const RATE: u32 = 8000;
+        let size = RATE * seconds;
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((36 + size).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16u32.to_le_bytes());
+        // PCM, mono, 8 bits per sample.
+        for field in [1u16, 1] {
+            wav.extend(field.to_le_bytes());
+        }
+        for field in [RATE, RATE] {
+            wav.extend(field.to_le_bytes());
+        }
+        for field in [1u16, 8] {
+            wav.extend(field.to_le_bytes());
+        }
+        wav.extend(b"data");
+        wav.extend(size.to_le_bytes());
+        wav.resize(wav.len() + size as usize, 128);
+        wav
+    }
+
+    /// Serves a WAV of the given length but drops the connection after `sent` seconds.
+    pub fn serve(seconds: u32, sent: u32) -> String {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            for mut socket in listener.incoming().flatten() {
+                let _ = socket.read(&mut [0; 4096]);
+                let body = silence(seconds);
+                let _ = write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = socket.write_all(&body[..44 + 8000 * sent as usize]);
+            }
+        });
+        url
+    }
+
+    fn stream(url: String) -> Stream {
+        Stream {
+            id: String::new(),
+            title: "Поток".into(),
+            url,
+        }
+    }
+
+    fn wait(p: &mut Player, done: impl Fn(&Player) -> bool) {
+        let ctx = egui::Context::default();
+        let start = Instant::now();
+        while !done(p) {
+            assert!(start.elapsed().as_secs() < 15, "timed out: {:?}", p.toast);
+            p.events(&ctx);
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn broken_streams_stay_current_and_can_be_retried() {
+        let refused = {
+            let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            format!("http://{}", socket.local_addr().unwrap())
+        };
+        for (url, played) in [(refused, 0.), (serve(20, 1), 0.5)] {
+            let mut p = headless();
+            assert!(
+                p.add_streams(0, vec![stream(url), stream(serve(1, 1))])
+                    .is_ok()
+            );
+            for _ in 0..2 {
+                wait(&mut p, |p| p.finished);
+                assert_eq!(p.queue.current, Some(0));
+                assert!(p.paused && p.position >= played && p.position < 5.);
+                assert!(p.toast.take().unwrap().0.contains("Поток"));
+                p.toggle();
+                assert!(!p.finished);
+            }
+        }
+    }
+
+    #[test]
+    fn plugins_add_only_http_streams() {
+        let mut p = headless();
+        for url in ["", "/a.mkv", "file:///a.mkv", "edl://a.mkv", "magnet:?xt=a"] {
+            let streams = vec![stream("http://a".into()), stream(url.into())];
+            assert_eq!(p.add_streams(0, streams).unwrap_err().len(), 2);
+            assert!(p.queue.items.is_empty() && p.toast.take().is_some());
+        }
+        // Everything outside plugins still treats an address as a missing local file.
+        p.add(vec!["http://127.0.0.1/a".into()], true);
+        assert!(p.queue.items.is_empty() && p.toast.is_some());
+    }
+
+    #[test]
+    fn seeking_to_the_end_of_a_stream_is_not_a_failure() {
+        for key in [false, true] {
+            let mut p = headless();
+            let streams = vec![stream(serve(20, 20)), stream(serve(20, 20))];
+            assert!(p.add_streams(0, streams).is_ok());
+            wait(&mut p, |p| p.position > 0.);
+            if key {
+                p.engine.seek_relative(30.).unwrap();
+            } else {
+                p.seek(20.);
+            }
+            p.toast = None;
+            wait(&mut p, |p| p.finished || p.queue.current == Some(1));
+            assert!(!p.finished && p.toast.is_none());
+        }
+    }
+
+    #[test]
+    fn streams_end_normally_while_the_window_is_blocked() {
+        let mut p = headless();
+        assert!(p.add_streams(0, vec![stream(serve(7, 7))]).is_ok());
+        wait(&mut p, |p| p.position > 0.);
+        // For example, by a file dialog.
+        thread::sleep(Duration::from_secs(8));
+        wait(&mut p, |p| p.finished);
+        assert!(p.toast.is_none());
+    }
+
+    #[test]
+    fn finished_streams_and_broken_files_advance() {
+        let file = std::env::temp_dir().join(format!("prosto-broken-{}.mkv", std::process::id()));
+        std::fs::write(&file, "not a video").unwrap();
+        let mut p = headless();
+        assert!(p.add_streams(0, vec![stream(serve(1, 1))]).is_ok());
+        p.add(vec![file.clone()], false);
+        assert!(p.add_streams(0, vec![stream(serve(1, 1))]).is_ok());
+        p.toast = None;
+        wait(&mut p, |p| p.queue.current == Some(1));
+        assert!(p.toast.is_none());
+        wait(&mut p, |p| p.queue.current == Some(2));
+        assert!(p.toast.take().unwrap().0.contains("prosto-broken"));
+        wait(&mut p, |p| p.finished);
+        assert!(p.toast.is_none());
+        std::fs::remove_file(file).unwrap();
+    }
 
     #[test]
     fn mpv_accepts_player_options() {
