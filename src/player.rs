@@ -85,7 +85,7 @@ impl Player {
             metered: None,
             paced: Arc::default(),
             next_frame: Instant::now(),
-            fps: 30,
+            fps: 60,
             loaded: false,
             engine: Arc::new(engine),
             queue: Queue::default(),

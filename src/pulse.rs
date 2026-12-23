@@ -4,20 +4,23 @@ use std::{collections::VecDeque, time::Instant};
 /// Seconds a level takes to travel from the logo to the outermost bar.
 const WAVE: f64 = 0.6;
 
-/// The output keeps the input channels bit for bit. The bass rides along in two extra
-/// channels: the newest block and the one before it, which a 30 fps poll could miss.
+/// The output keeps the input channels bit for bit. The bass rides along in extra
+/// channels, kick (80 to 150 Hz) and sub (30 to 75 Hz): first the block before the newest one,
+/// which a poll could miss, then the newest.
 pub fn filter(layout: &str, channels: i64, rate: i64) -> String {
     let join = |sep: &str, f: fn(i64) -> String| (0..channels).map(f).collect::<Vec<_>>().join(sep);
-    // amerge reorders channels unless the layouts overlap, so reuse a channel the input has.
-    let bass = if channels == 1 { "mono" } else { "FL" };
     let mix = join("+", |i| format!("c{i}"));
     let keep = join("|", |i| format!("c{i}=c{i}"));
     let block = rate * 1024 / 48000;
+    // amerge would reorder channels, but not when the layouts overlap, as [d] and [m] do.
     // Sub bass below 80 Hz sustains between kicks in dense mixes and hides them.
     format!(
         "@v:lavfi=[asplit[a][b];\
-         [b]pan={bass}|c0<{mix},highpass=f=80,highpass=f=80,lowpass=f=150,asplit[m][n];\
-         [n]adelay={block}S[d];\
+         [b]pan=mono|c0<{mix},asplit[k][s];\
+         [k]highpass=f=80,highpass=f=80,lowpass=f=150[kick];\
+         [s]highpass=f=30,highpass=f=30,lowpass=f=75,lowpass=f=75[sub];\
+         [kick][sub]amerge=inputs=2,asplit[m][n];\
+         [n]adelay={block}S:all=1[d];\
          [a][d][m]amerge=inputs=3,asetnsamples={block}:p=0,\
          astats=metadata=1:reset=1:measure_perchannel=RMS_level:measure_overall=none,\
          pan={layout}|{keep}]"
@@ -25,8 +28,8 @@ pub fn filter(layout: &str, channels: i64, rate: i64) -> String {
 }
 
 /// Reads mpv's `{"lavfi.astats.1.RMS_level":"-9.1",…}` as linear loudness and
-/// the bass of the previous and the newest block.
-fn parse(metadata: &str) -> Option<(f64, [f64; 2])> {
+/// the kick and sub levels of the previous and the newest block.
+fn parse(metadata: &str) -> Option<(f64, [[f64; 2]; 2])> {
     let mut levels = metadata
         .split(".RMS_level\":\"")
         .skip(1)
@@ -36,9 +39,9 @@ fn parse(metadata: &str) -> Option<(f64, [f64; 2])> {
             (!db.is_nan()).then(|| 10f64.powf(db.min(0.) / 20.))
         })
         .collect::<Option<Vec<_>>>()?;
-    let bass = levels.split_off(levels.len().checked_sub(2)?);
+    let bass = levels.split_off(levels.len().checked_sub(4)?);
     let power = levels.iter().map(|v| v * v).sum::<f64>() / levels.len() as f64;
-    (!levels.is_empty()).then(|| (power.sqrt(), [bass[0], bass[1]]))
+    (!levels.is_empty()).then(|| (power.sqrt(), [[bass[0], bass[1]], [bass[2], bass[3]]]))
 }
 
 struct Hit {
@@ -50,7 +53,11 @@ struct Hit {
     strength: f64,
 }
 
-/// Finds bass hits by their rise from the last dip and moves each to its loudest block.
+/// How many blocks after a note [`Beat`] looks at before accepting it.
+const AHEAD: usize = 3;
+
+/// Finds kicks by their rise from the last dip and moves each to its loudest block.
+/// Bass notes between them show up as jumps of the logarithmic sub level (spectral flux).
 #[derive(Default)]
 struct Beat {
     time: f64,
@@ -58,17 +65,29 @@ struct Beat {
     peak: f64,
     dip: f64,
     hits: VecDeque<Hit>,
+    sub_peak: f64,
+    /// Mean square of kick and sub over the last three seconds.
+    power: [f64; 2],
+    /// Time, logarithmic sub level and its jump for the latest blocks.
+    blocks: VecDeque<(f64, f64, f64)>,
+    notes: VecDeque<Hit>,
 }
 
 impl Beat {
-    fn push(&mut self, bass: f64, time: f64) {
+    fn push(&mut self, [bass, sub]: [f64; 2], time: f64) {
         let dt = time - self.time;
         self.time = time;
         self.peak = bass.max(self.peak * (-dt / 6.).exp());
         // Kicks tower over the average. Noise barely does, so it fades out here.
         let punch = ((self.peak / self.average.max(1e-4) - 1.5) / 0.4).clamp(0., 1.);
         let rise = (bass - self.average) / (0.65 * self.peak.max(1e-3));
-        let strength = rise.clamp(0., 1.) * punch;
+        for (power, level) in self.power.iter_mut().zip([bass, sub]) {
+            *power += (level * level - *power) * (1. - (-dt / time.clamp(dt.max(1e-3), 3.)).exp());
+        }
+        // A voice reaches the kick band but has nothing below it.
+        let ratio = (self.power[1] / self.power[0].max(1e-8)).sqrt();
+        let depth = ((ratio - 0.25) / 0.1).clamp(0., 1.);
+        let strength = rise.clamp(0., 1.) * punch * depth;
         if bass > 0.003 && strength > 0.08 {
             match self.hits.back_mut() {
                 Some(hit) if time - hit.found < 0.07 => {
@@ -91,8 +110,48 @@ impl Beat {
             }
         }
         self.dip = bass.min(self.dip + (bass - self.dip) * (1. - (-dt / 0.1).exp()));
+        self.push_note(sub, time, dt, punch * depth);
         // Over the last second, or over the whole track while it is shorter.
         self.average += (bass - self.average) * (1. - (-dt / time.clamp(dt.max(1e-3), 1.)).exp());
+    }
+
+    /// Picks the largest jump around, well above the local mean. The delay before the sound is
+    /// heard leaves time to look at later blocks too.
+    fn push_note(&mut self, sub: f64, time: f64, dt: f64, trust: f64) {
+        self.sub_peak = sub.max(self.sub_peak * (-dt / 6.).exp());
+        let reference = self.sub_peak.max(0.6 * self.peak).max(0.003);
+        let level = (20. * sub / reference).ln_1p();
+        let before = self.blocks.iter().nth_back(1).map_or(level, |b| b.1);
+        self.blocks
+            .push_back((time, level, (level - before).max(0.)));
+        if self.blocks.len() > 11 + AHEAD {
+            self.blocks.pop_front();
+        }
+        let Some(i) = self.blocks.len().checked_sub(1 + AHEAD) else {
+            return;
+        };
+        let (time, _, jump) = self.blocks[i];
+        let largest = self.blocks.range(i.saturating_sub(2)..=i + 2);
+        let mean = self.blocks.iter().map(|b| b.2).sum::<f64>() / self.blocks.len() as f64;
+        if sub > 0.003
+            && trust > 0.2
+            && jump > mean + 0.6
+            && largest.fold(0., |a: f64, b| a.max(b.2)) <= jump
+            && self.notes.back().is_none_or(|n| time - n.time > 0.1)
+        {
+            self.notes.push_back(Hit {
+                found: time,
+                time,
+                bass: sub,
+                strength: (jump / 2.).min(1.) * trust,
+            });
+        }
+    }
+
+    /// Kicks and the notes that no kick covers.
+    fn all(&self) -> impl Iterator<Item = &Hit> {
+        let apart = |note: &&Hit| self.hits.iter().all(|h| (h.time - note.time).abs() > 0.1);
+        self.hits.iter().chain(self.notes.iter().filter(apart))
     }
 }
 
@@ -113,7 +172,7 @@ pub struct Pulse {
     /// 0 is the still picture, 1 follows the sound.
     live: f64,
     raw: String,
-    bass: f64,
+    bass: [f64; 2],
     beat: Beat,
     loudest: f64,
     samples: VecDeque<Sample>,
@@ -196,8 +255,10 @@ impl Pulse {
         while self.samples[0].time < old {
             self.samples.pop_front();
         }
-        while self.beat.hits.front().is_some_and(|hit| hit.time < old) {
-            self.beat.hits.pop_front();
+        for hits in [&mut self.beat.hits, &mut self.beat.notes] {
+            while hits.front().is_some_and(|hit| hit.time < old) {
+                hits.pop_front();
+            }
         }
     }
 
@@ -210,8 +271,7 @@ impl Pulse {
         let now = self.clock - self.delay;
         let kick = self
             .beat
-            .hits
-            .iter()
+            .all()
             .map(|hit| {
                 let t = now - hit.time - PEAK;
                 hit.strength * (1. + t / RISE).clamp(0., 1.) * (-(t - 0.034).max(0.) / 0.06).exp()
@@ -243,12 +303,37 @@ mod tests {
 
     const DT: f64 = 1024. / 48000.;
 
-    fn hits(bass: impl Fn(f64) -> f64) -> VecDeque<Hit> {
+    fn beat(levels: impl Fn(f64) -> [f64; 2]) -> Beat {
         let mut beat = Beat::default();
         for i in 1..465 {
-            beat.push(bass(i as f64 * DT), i as f64 * DT);
+            beat.push(levels(i as f64 * DT), i as f64 * DT);
         }
-        beat.hits
+        beat
+    }
+
+    fn hits(bass: impl Fn(f64) -> f64) -> VecDeque<Hit> {
+        beat(|t| [bass(t); 2]).hits
+    }
+
+    #[test]
+    fn adds_bass_notes_between_kicks_but_ignores_a_voice() {
+        // A kick every half second and a sub note in the middle, which the kick band misses.
+        let decay = |t: f64| (-(t % 0.5) / 0.08).exp();
+        let beat = beat(|t| [0.05 + 0.4 * decay(t), 0.02 + 0.3 * decay(t + 0.25)]);
+        let notes: Vec<_> = beat
+            .all()
+            .filter(|h| (h.time % 0.5 - 0.27).abs() < 0.03)
+            .collect();
+        assert!(
+            beat.hits.len() >= 19 && notes.len() >= 18,
+            "{}",
+            notes.len()
+        );
+        assert!(beat.all().count() <= 42);
+        assert!(notes.iter().all(|n| n.strength > 0.2));
+        // The same rhythm without anything below 80 Hz is a voice.
+        let voice = self::beat(|t| [0.05 + 0.4 * decay(t), 0.01 + 0.08 * decay(t)]);
+        assert!(voice.all().all(|h| h.time < 0.1 || h.strength == 0.));
     }
 
     #[test]
@@ -292,7 +377,7 @@ mod tests {
         for (previous, bass) in [(-60, -60), (-60, -60), (-10, -40), (-40, -50)] {
             pulse.clock += 2. * DT;
             pulse.measure(format!(
-                r#"{{"a.1.RMS_level":"-9","a.2.RMS_level":"{previous}","a.3.RMS_level":"{bass}"}}"#
+                r#"{{"a.1.RMS_level":"-9","a.2.RMS_level":"{previous}","a.3.RMS_level":"{previous}","a.4.RMS_level":"{bass}","a.5.RMS_level":"{bass}"}}"#
             ));
         }
         assert_eq!(pulse.beat.hits.len(), 1);
@@ -324,9 +409,9 @@ mod tests {
 
     #[test]
     fn parses_levels() {
-        let raw = r#"{"lavfi.astats.1.RMS_level":"-20.0","lavfi.astats.2.RMS_level":"-20.0","lavfi.astats.3.RMS_level":"-20.0","lavfi.astats.4.RMS_level":"-inf"}"#;
+        let raw = r#"{"lavfi.astats.1.RMS_level":"-20.0","lavfi.astats.2.RMS_level":"-20.0","lavfi.astats.3.RMS_level":"-20.0","lavfi.astats.4.RMS_level":"-40.0","lavfi.astats.5.RMS_level":"-20.0","lavfi.astats.6.RMS_level":"-inf"}"#;
         let (level, [previous, bass]) = parse(raw).unwrap();
-        assert!((level - 0.1).abs() < 1e-9 && previous == 0.1 && bass == 0.);
+        assert!((level - 0.1).abs() < 1e-9 && previous == [0.1, 0.01] && bass == [0.1, 0.]);
         for bad in [
             "",
             "{}",
@@ -340,7 +425,7 @@ mod tests {
     #[test]
     fn silence_stays_finite_and_still() {
         let mut pulse = Pulse::default();
-        let silent = r#"{"lavfi.astats.1.RMS_level":"-inf","lavfi.astats.2.RMS_level":"-inf","lavfi.astats.3.RMS_level":"-inf"}"#;
+        let silent = r#"{"lavfi.astats.1.RMS_level":"-inf","lavfi.astats.2.RMS_level":"-inf","lavfi.astats.3.RMS_level":"-inf","lavfi.astats.4.RMS_level":"-inf","lavfi.astats.5.RMS_level":"-inf"}"#;
         pulse.live = 1.;
         for _ in 0..100 {
             pulse.clock += DT;
