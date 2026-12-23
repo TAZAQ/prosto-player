@@ -36,11 +36,9 @@ pub struct Player {
     pub pulse: Pulse,
     /// Channel layout the level filter was built for.
     metered: Option<String>,
-    /// The audio screen paces its own frames, so mpv events must not add more.
+    /// The audio screen paces its own frames, so mpv events should not add more.
     paced: Arc<AtomicBool>,
     next_frame: Instant,
-    /// Frame rate of the audio screen.
-    pub fps: u32,
     /// Until then mpv may still report the previous file.
     loaded: bool,
 }
@@ -78,14 +76,13 @@ impl Player {
         engine.observe("time-pos", PropertyFormat::Double)?;
         engine.observe("duration", PropertyFormat::Double)?;
         engine.observe("video-dec-params/aspect", PropertyFormat::Double)?;
-        // Levels are measured before mpv's audio buffer. The owner tuned the other 20 ms by ear.
+        // Levels are measured before mpv's audio buffer. The other 20 ms were tuned by ear.
         let buffer = engine.get_property::<f64>("audio-buffer").unwrap_or(0.2);
         Ok(Self {
             pulse: Pulse::new(buffer + 0.02),
             metered: None,
             paced: Arc::default(),
             next_frame: Instant::now(),
-            fps: 60,
             loaded: false,
             engine: Arc::new(engine),
             queue: Queue::default(),
@@ -190,18 +187,15 @@ impl Player {
         let playing = shown && self.loaded && !self.paused;
         let metadata = playing.then(|| self.meter()).flatten();
         let paced = self.pulse.advance(playing, metadata) && self.video_ratio.is_none();
-        if self.paced.swap(paced, Ordering::Relaxed) && !paced {
-            // Pick up an event that arrived while its repaint was held back.
-            ctx.request_repaint();
-        }
+        self.paced.store(paced, Ordering::Relaxed);
         if paced {
-            let frame = Duration::from_secs(1) / self.fps;
+            const FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
             let now = Instant::now();
             // Input may draw extra frames. They must not shift the frame grid.
             if now >= self.next_frame {
-                self.next_frame += frame;
+                self.next_frame += FRAME;
                 if self.next_frame < now {
-                    self.next_frame = now + frame;
+                    self.next_frame = now + FRAME;
                 }
             }
             // egui subtracts the predicted frame time from every delay.
@@ -443,6 +437,87 @@ mod tests {
         engine.set_property("video-aspect-override", "-1").unwrap();
         engine.set_speed(1.35).unwrap();
         assert_eq!(engine.speed(), Some(1.35));
+    }
+
+    #[test]
+    fn level_filter_leaves_the_sound_untouched() {
+        let dir = std::env::temp_dir().join(format!("prosto-filter-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        for channels in [1u16, 2, 6] {
+            // Every channel carries its own tone, so a swap or a leak shows up too.
+            const RATE: u32 = 48000;
+            let samples: Vec<u8> = (0..RATE * 20)
+                .flat_map(|n| (0..channels).map(move |c| (n, c)))
+                .flat_map(|(n, c)| {
+                    {
+                        let phase = n as f64 / RATE as f64 * (100 + 70 * c) as f64;
+                        ((phase * std::f64::consts::TAU).sin() * 9000.) as i16
+                    }
+                    .to_le_bytes()
+                })
+                .collect();
+            let frame = channels * 2;
+            let mut wav = Vec::from(*b"RIFF");
+            wav.extend((36 + samples.len() as u32).to_le_bytes());
+            wav.extend(b"WAVEfmt \x10\0\0\0\x01\0");
+            wav.extend(channels.to_le_bytes());
+            wav.extend(RATE.to_le_bytes());
+            wav.extend((RATE * frame as u32).to_le_bytes());
+            wav.extend(frame.to_le_bytes());
+            wav.extend(b"\x10\0data");
+            wav.extend((samples.len() as u32).to_le_bytes());
+            wav.extend(samples);
+            let input = dir.join("tones.wav");
+            std::fs::write(&input, wav).unwrap();
+
+            let output = dir.join("out.pcm");
+            let open = |ao: &str| {
+                let engine = configured()
+                    .property("vo", "null")
+                    .property("ao", ao)
+                    .property("ao-pcm-waveheader", "no")
+                    .property("ao-pcm-file", output.to_str().unwrap())
+                    .property("pause", "yes")
+                    .build()
+                    .unwrap();
+                engine.load(input.to_str().unwrap()).unwrap();
+                Player::from_engine(engine).unwrap()
+            };
+            let wait = |done: &mut dyn FnMut() -> bool| {
+                let start = Instant::now();
+                while !done() {
+                    assert!(start.elapsed().as_secs() < 20, "{channels}");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            };
+            let play = |filtered: bool| {
+                let mut p = open("pcm");
+                wait(&mut || {
+                    p.engine
+                        .get_property::<i64>("audio-params/samplerate")
+                        .is_ok()
+                });
+                if filtered {
+                    p.meter();
+                    let af = p.engine.get_property::<String>("af").unwrap();
+                    assert!(af.contains("astats"), "{channels}: {af}");
+                }
+                p.engine.set_paused(false).unwrap();
+                wait(&mut || p.engine.is_idle());
+                drop(p);
+                std::fs::read(&output).unwrap()
+            };
+            let (plain, filtered) = (play(false), play(true));
+            // mpv may round the end of the stream by a few samples of silence.
+            let len = plain.len().min(filtered.len());
+            assert!(len > RATE as usize * 20 && plain.len().abs_diff(filtered.len()) < 64);
+            assert!(plain[..len] == filtered[..len], "{channels}");
+            // The null output plays in real time, so the levels stay up long enough to read.
+            let mut p = open("null");
+            p.engine.set_paused(false).unwrap();
+            wait(&mut || p.meter().is_some_and(|m| pulse::parse(&m).is_some()));
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

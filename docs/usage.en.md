@@ -22,6 +22,12 @@ Set Prosto Player as the default app for your file type. Select multiple files a
 
 Folders are read one level deep. Local M3U, M3U8 and PLS playlists must use UTF-8 and be at most 8 MiB. Relative paths start in the playlist folder. Remote URLs, missing files and nested playlists are skipped.
 
+## Music
+
+When a file has no video, the logo pulses with the bass and the bars around it show the loudness. New levels appear next to the logo and travel to the edges. The picture comes to rest when you pause or reach the end of the playlist. The sound itself is not changed.
+
+The logo stays still if the recording has little bass, such as an audiobook. Bluetooth headphones play the sound later, so the logo may run ahead of the beat.
+
 ## Controls
 
 | Action | Shortcut |

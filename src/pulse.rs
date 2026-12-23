@@ -4,18 +4,23 @@ use std::{collections::VecDeque, time::Instant};
 /// Seconds a level takes to travel from the logo to the outermost bar.
 const WAVE: f64 = 0.6;
 
+/// How much the hardest hit enlarges the logo.
+const POWER: f64 = 0.25;
+
 /// The output keeps the input channels bit for bit. The bass rides along in extra
 /// channels, kick (80 to 150 Hz) and sub (30 to 75 Hz): first the block before the newest one,
-/// which a poll could miss, then the newest.
+/// which one screen frame could miss, then the newest.
 pub fn filter(layout: &str, channels: i64, rate: i64) -> String {
     let join = |sep: &str, f: fn(i64) -> String| (0..channels).map(f).collect::<Vec<_>>().join(sep);
     let mix = join("+", |i| format!("c{i}"));
     let keep = join("|", |i| format!("c{i}=c{i}"));
     let block = rate * 1024 / 48000;
+    // aformat matters if the layout changes within a file: until the filter is rebuilt, sound is
+    // mixed to the old layout instead of losing channels.
     // amerge would reorder channels, but not when the layouts overlap, as [d] and [m] do.
     // Sub bass below 80 Hz sustains between kicks in dense mixes and hides them.
     format!(
-        "@v:lavfi=[asplit[a][b];\
+        "@v:lavfi=[aformat=channel_layouts={layout},asplit[a][b];\
          [b]pan=mono|c0<{mix},asplit[k][s];\
          [k]highpass=f=80,highpass=f=80,lowpass=f=150[kick];\
          [s]highpass=f=30,highpass=f=30,lowpass=f=75,lowpass=f=75[sub];\
@@ -29,7 +34,7 @@ pub fn filter(layout: &str, channels: i64, rate: i64) -> String {
 
 /// Reads mpv's `{"lavfi.astats.1.RMS_level":"-9.1",…}` as linear loudness and
 /// the kick and sub levels of the previous and the newest block.
-fn parse(metadata: &str) -> Option<(f64, [[f64; 2]; 2])> {
+pub fn parse(metadata: &str) -> Option<(f64, [[f64; 2]; 2])> {
     let mut levels = metadata
         .split(".RMS_level\":\"")
         .skip(1)
@@ -82,7 +87,7 @@ impl Beat {
         let punch = ((self.peak / self.average.max(1e-4) - 1.5) / 0.4).clamp(0., 1.);
         let rise = (bass - self.average) / (0.65 * self.peak.max(1e-3));
         for (power, level) in self.power.iter_mut().zip([bass, sub]) {
-            *power += (level * level - *power) * (1. - (-dt / time.clamp(dt.max(1e-3), 3.)).exp());
+            *power += (level * level - *power) * (1. - (-dt / time.clamp(1e-3, 3.)).exp());
         }
         // A voice reaches the kick band but has nothing below it.
         let ratio = (self.power[1] / self.power[0].max(1e-8)).sqrt();
@@ -112,7 +117,7 @@ impl Beat {
         self.dip = bass.min(self.dip + (bass - self.dip) * (1. - (-dt / 0.1).exp()));
         self.push_note(sub, time, dt, punch * depth);
         // Over the last second, or over the whole track while it is shorter.
-        self.average += (bass - self.average) * (1. - (-dt / time.clamp(dt.max(1e-3), 1.)).exp());
+        self.average += (bass - self.average) * (1. - (-dt / time.clamp(1e-3, 1.)).exp());
     }
 
     /// Picks the largest jump around, well above the local mean. The delay before the sound is
@@ -163,9 +168,7 @@ struct Sample {
 #[derive(Default)]
 pub struct Pulse {
     /// Seconds between measuring a sound and hearing it.
-    pub delay: f64,
-    /// How much the hardest hit enlarges the logo.
-    pub power: f64,
+    delay: f64,
     /// Runs only during playback, so a pause keeps the wave in step with the audio buffer.
     clock: f64,
     tick: Option<Instant>,
@@ -182,7 +185,6 @@ impl Pulse {
     pub fn new(delay: f64) -> Self {
         Self {
             delay,
-            power: 0.25,
             ..Default::default()
         }
     }
@@ -190,7 +192,6 @@ impl Pulse {
     /// Forgets the previous track.
     pub fn reset(&mut self) {
         *self = Self {
-            power: self.power,
             live: self.live,
             tick: self.tick,
             ..Self::new(self.delay)
@@ -262,7 +263,7 @@ impl Pulse {
         }
     }
 
-    /// Logo size: a push, one 30 fps frame at full size, then a fall that ends before the next
+    /// Logo size: a push, a moment at full size, then a fall that ends before the next
     /// eighth note.
     pub fn logo(&self) -> f32 {
         // Hits are known `delay` ahead, so the push starts early and still peaks on the sound.
@@ -277,7 +278,7 @@ impl Pulse {
                 hit.strength * (1. + t / RISE).clamp(0., 1.) * (-(t - 0.034).max(0.) / 0.06).exp()
             })
             .fold(0., f64::max);
-        (1. + kick * self.power * self.live) as f32
+        (1. + kick * POWER * self.live) as f32
     }
 
     /// Height factor of a bar at `t` from the logo (0) to the edge (1).
@@ -369,6 +370,15 @@ mod tests {
         // Ripple of a noisy but steady bass.
         let noise = hits(|t| 0.1 + 0.03 * (t * 31.).sin());
         assert!(noise.iter().skip(1).all(|hit| hit.time < 1.));
+    }
+
+    #[test]
+    fn survives_a_long_gap_between_levels() {
+        let mut beat = Beat::default();
+        for time in [0., 5., 5.02, 60.] {
+            beat.push([0.3, 0.3], time);
+        }
+        assert!(beat.average.is_finite() && beat.all().all(|h| h.strength.is_finite()));
     }
 
     #[test]

@@ -239,27 +239,6 @@ impl App {
                     p.set_speed(p.speed + if key == Key::Period { 0.05 } else { -0.05 });
                 }
                 Key::Period | Key::Comma if mods.is_none() => p.step_frame(key == Key::Period),
-                // TEMPORARY, POC only: compare frame rates of the audio screen.
-                Key::Backslash if mods.is_none() => {
-                    p.fps = 90 - p.fps;
-                    p.notify(format!("{} {}", p.fps, tr("fps", "кадров/с")));
-                }
-                // TEMPORARY, POC only: tune the logo pulse and the picture delay by ear.
-                Key::Minus | Key::Equals if mods.is_none() => {
-                    let step = if key == Key::Minus { -0.01 } else { 0.01 };
-                    p.pulse.power = (p.pulse.power + step).clamp(0., 0.4);
-                    let percent = (p.pulse.power * 100.).round();
-                    p.notify(format!(
-                        "{} {percent}%",
-                        tr("Pulse strength", "Сила пульса")
-                    ));
-                }
-                Key::OpenBracket | Key::CloseBracket => {
-                    let step = if key == Key::OpenBracket { -0.02 } else { 0.02 };
-                    p.pulse.delay = (p.pulse.delay + step).clamp(0., 1.);
-                    let ms = (p.pulse.delay * 1000.).round();
-                    p.notify(format!("{} {ms} ms", tr("Pulse delay", "Задержка пульса")));
-                }
                 Key::N => p.step(1),
                 Key::P => p.step(-1),
                 Key::ArrowRight | Key::ArrowLeft if !p.finished && p.queue.current.is_some() => {
