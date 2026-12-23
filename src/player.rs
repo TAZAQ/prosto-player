@@ -509,7 +509,8 @@ pub mod tests {
         Player::from_engine(engine).unwrap()
     }
 
-    pub fn silence(seconds: u32) -> Vec<u8> {
+    /// A WAV with a bass hit every half a second.
+    pub fn beats(seconds: u32) -> Vec<u8> {
         const RATE: u32 = 8000;
         let size = RATE * seconds;
         let mut wav = b"RIFF".to_vec();
@@ -528,7 +529,11 @@ pub mod tests {
         }
         wav.extend(b"data");
         wav.extend(size.to_le_bytes());
-        wav.resize(wav.len() + size as usize, 128);
+        wav.extend((0..size).map(|n| {
+            let t = (n % (RATE / 2)) as f64 / RATE as f64;
+            let tone = |hz: f64| (t * hz * std::f64::consts::TAU).sin();
+            (128. + 60. * (-t * 15.).exp() * (tone(50.) + tone(100.))) as u8
+        }));
         wav
     }
 
@@ -539,7 +544,7 @@ pub mod tests {
         thread::spawn(move || {
             for mut socket in listener.incoming().flatten() {
                 let _ = socket.read(&mut [0; 4096]);
-                let body = silence(seconds);
+                let body = beats(seconds);
                 let _ = write!(
                     socket,
                     "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -559,7 +564,7 @@ pub mod tests {
         }
     }
 
-    fn stream(url: String) -> Media {
+    pub fn stream(url: String) -> Media {
         media("Поток", Source::Stream { url })
     }
 
@@ -574,6 +579,7 @@ pub mod tests {
         while !done(p) {
             assert!(start.elapsed().as_secs() < 15, "timed out: {:?}", p.toast);
             p.events(&ctx);
+            p.animate(&ctx);
             thread::sleep(Duration::from_millis(5));
         }
     }
@@ -615,6 +621,22 @@ pub mod tests {
     }
 
     #[test]
+    fn plugin_audio_moves_the_screen() {
+        let path = std::env::temp_dir().join(format!("prosto-beats-{}.wav", std::process::id()));
+        std::fs::write(&path, beats(20)).unwrap();
+        let mut p = headless();
+        let items = vec![stream(serve(20, 20)), file(&path)];
+        assert!(p.add_media(0, items).is_ok());
+        for i in 0..2 {
+            wait(&mut p, |p| p.pulse.logo() > 1.05 && p.pulse.bar(0.) != 1.);
+            assert!(p.queue.current == Some(i) && p.toast.is_none());
+            p.step(1);
+            assert_eq!(p.metered.is_none(), i == 0);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn plugins_add_only_single_absolute_files() {
         let dir = std::env::temp_dir().join(format!("prosto-media-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
@@ -645,7 +667,7 @@ pub mod tests {
         let [broken, gone, good] = ["broken.mkv", "gone.wav", "good.wav"].map(|f| dir.join(f));
         std::fs::write(&broken, "not a video").unwrap();
         for path in [&gone, &good] {
-            std::fs::write(path, silence(1)).unwrap();
+            std::fs::write(path, beats(1)).unwrap();
         }
         let mut p = headless();
         let items = vec![

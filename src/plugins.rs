@@ -130,8 +130,10 @@ mod tests {
         }
     }
 
+    const MINIMIZED: &str = "minimized";
+
     fn frame(app: &mut App, ctx: &Context, events: Vec<egui::Event>) -> egui::FullOutput {
-        let input = egui::RawInput {
+        let mut input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
                 egui::vec2(1040., 610.),
@@ -139,6 +141,8 @@ mod tests {
             events,
             ..Default::default()
         };
+        let window = input.viewports.get_mut(&input.viewport_id).unwrap();
+        window.minimized = ctx.data(|d| d.get_temp(MINIMIZED.into()));
         ctx.run(input, |ctx| {
             app.update(ctx, &mut eframe::Frame::_new_kittest())
         })
@@ -298,7 +302,7 @@ mod tests {
         fn path() -> std::path::PathBuf {
             std::env::temp_dir().join(format!("prosto-plugin-{}.wav", std::process::id()))
         }
-        std::fs::write(path(), player::silence(20)).unwrap();
+        std::fs::write(path(), player::beats(20)).unwrap();
         let mut w = Window::new(|messages, events| {
             let path = path().to_str().unwrap().into();
             let item = Media {
@@ -355,6 +359,30 @@ mod tests {
     }
 
     #[test]
+    fn plugin_events_arrive_whatever_the_audio_screen_does() {
+        let mut w = Window::new(|messages, events| {
+            for message in messages {
+                if let Message::Click { id: text } = message {
+                    // Let the window go idle, so that only this event can wake it.
+                    thread::sleep(Duration::from_millis(500));
+                    events.send(Event::Error { text }).unwrap();
+                }
+            }
+        });
+        let items = vec![player::stream(serve(20, 20))];
+        assert!(w.app.player.add_media(0, items).is_ok());
+        let filter = |app: &App| app.player.engine.get_property::<String>("af").unwrap();
+        for state in ["playing", "paused", "minimized"] {
+            w.ctx
+                .data_mut(|d| d.insert_temp(MINIMIZED.into(), state == "minimized"));
+            w.app.player.pause(state == "paused");
+            w.app.plugins[0].send(Message::Click { id: state.into() });
+            w.wait(|app, _| app.player.toast.as_ref().is_some_and(|t| t.0 == state));
+            assert_eq!(filter(&w.app).is_empty(), state == "minimized", "{state}");
+        }
+    }
+
+    #[test]
     fn exit_stops_mpv_and_then_waits_for_plugins() {
         static ENGINE: OnceLock<Weak<mpv_engine::Engine>> = OnceLock::new();
         static CLEAN: AtomicBool = AtomicBool::new(false);
@@ -366,7 +394,10 @@ mod tests {
         });
         let engine = Arc::downgrade(&w.app.player.engine);
         ENGINE.set(engine).unwrap();
-        w.wait(|_, _| true);
+        let items = vec![player::stream(serve(20, 20))];
+        assert!(w.app.player.add_media(0, items).is_ok());
+        // Exit in the middle of a stream with the level filter on.
+        player::wait(&mut w.app.player, |p| p.pulse.bar(0.) != 1.);
         drop(w);
         assert!(CLEAN.load(Relaxed));
     }
