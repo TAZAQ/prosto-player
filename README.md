@@ -34,7 +34,7 @@
 | Ubuntu 24.04 x64 | [APT с обновлениями](packaging/apt/README.md) или [отдельный DEB](https://github.com/TAZAQ/prosto-player/releases/latest) |
 | Linux x64 | [Архив TAR.GZ](https://github.com/TAZAQ/prosto-player/releases/latest) для системы с установленными библиотеками |
 
-[Установка](packaging/README.md) · [Горячие клавиши](docs/usage.md#управление) · [English guide](docs/usage.en.md) · [Разработка](docs/development.md) · [Бенчмарки](benchmarks/README.md) · [Лицензия MIT](LICENSE)
+[Установка](packaging/README.md) · [Горячие клавиши](docs/usage.md#управление) · [English guide](docs/usage.en.md) · [Разработка](docs/development.md) · [Плагины](docs/plugins-v1.md) · [Бенчмарки](benchmarks/README.md) · [Лицензия MIT](LICENSE)
 
 <a id="code-signing-policy"></a><a id="privacy-policy"></a>
 [Code signing policy](docs/policies.md#code-signing-policy) · [Privacy policy](docs/policies.md#privacy-policy)

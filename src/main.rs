@@ -13,6 +13,10 @@ use eframe::egui::{self, Key, ViewportCommand as Cmd};
 use instance::{Instance, Selection};
 use locale::tr;
 use player::Player;
+use plugins::{
+    Host,
+    v1::{Event, Message},
+};
 use std::{
     path::PathBuf,
     sync::mpsc::Receiver,
@@ -83,6 +87,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             selection.push(paths, Instant::now());
             Ok(Box::new(App {
                 player,
+                plugins: plugins::PLUGINS
+                    .iter()
+                    .map(|&run| Host::start(run, ctx))
+                    .collect(),
                 incoming,
                 selection,
                 logo,
@@ -108,6 +116,8 @@ enum Panel {
 
 struct App {
     player: Player,
+    // Fields drop in order: mpv stops reading the media before the plugins exit.
+    plugins: Vec<Host>,
     incoming: Receiver<Vec<PathBuf>>,
     selection: Selection,
     logo: egui::TextureHandle,
@@ -215,6 +225,13 @@ impl App {
                 self.player.volume
             ));
         }
+        // Typing in a plugin's text field must not trigger player shortcuts.
+        if ctx
+            .memory(|m| m.focused())
+            .is_some_and(|id| egui::text_edit::TextEditState::load(ctx, id).is_some())
+        {
+            return;
+        }
         for (key, mods) in keys {
             let p = &mut self.player;
             match key {
@@ -256,6 +273,22 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.player.events(ctx);
+        for (i, plugin) in self.plugins.iter_mut().enumerate() {
+            for event in plugin.poll() {
+                match event {
+                    Event::Add { items } => {
+                        if let Err(rejected) = self.player.add_media(i, items) {
+                            for item in rejected {
+                                plugin.send(Message::Removed { id: item.id });
+                            }
+                        }
+                    }
+                    Event::Error { text } => self.player.notify(text),
+                    // Host keeps the view itself.
+                    Event::View { .. } => {}
+                }
+            }
+        }
         let now = Instant::now();
         for paths in self.incoming.try_iter() {
             self.last_input = now;
