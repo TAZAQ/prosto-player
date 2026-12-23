@@ -76,10 +76,10 @@ impl Player {
         engine.observe("time-pos", PropertyFormat::Double)?;
         engine.observe("duration", PropertyFormat::Double)?;
         engine.observe("video-dec-params/aspect", PropertyFormat::Double)?;
-        // Levels are measured before mpv's audio buffer. The device adds about 60 ms more.
+        // Levels are measured before mpv's audio buffer. The owner tuned the other 20 ms by ear.
         let buffer = engine.get_property::<f64>("audio-buffer").unwrap_or(0.2);
         Ok(Self {
-            pulse: Pulse::new(buffer + 0.06),
+            pulse: Pulse::new(buffer + 0.02),
             metered: None,
             paced: Arc::default(),
             next_frame: Instant::now(),

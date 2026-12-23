@@ -242,7 +242,7 @@ impl App {
                 // TEMPORARY, POC only: tune the logo pulse and the picture delay by ear.
                 Key::Minus | Key::Equals if mods.is_none() => {
                     let step = if key == Key::Minus { -0.01 } else { 0.01 };
-                    p.pulse.power = (p.pulse.power + step).clamp(0., 0.2);
+                    p.pulse.power = (p.pulse.power + step).clamp(0., 0.4);
                     let percent = (p.pulse.power * 100.).round();
                     p.notify(format!(
                         "{} {percent}%",

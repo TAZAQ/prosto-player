@@ -94,7 +94,7 @@ impl Pulse {
     pub fn new(delay: f64) -> Self {
         Self {
             delay,
-            power: 0.12,
+            power: 0.3,
             ..Default::default()
         }
     }
@@ -168,19 +168,22 @@ impl Pulse {
         }
     }
 
-    /// Logo size: a quick push, one 30 fps frame at full size, then a smooth fall.
+    /// Logo size: a push, one 30 fps frame at full size, then a smooth fall.
     pub fn logo(&self) -> f32 {
+        // Hits are known `delay` ahead, so the push starts early and still peaks on the sound.
+        const RISE: f64 = 0.1;
+        const PEAK: f64 = 0.033;
         let now = self.clock - self.delay;
         let kick = self
             .samples
             .iter()
-            .filter(|s| s.hit > 0. && s.time <= now)
+            .filter(|s| s.hit > 0.)
             .map(|s| {
-                let t = now - s.time;
+                let t = now - s.time - PEAK;
                 self.power
                     * s.hit.powi(2)
-                    * (t / 0.033).min(1.)
-                    * (-(t - 0.067).max(0.) / 0.12).exp()
+                    * (1. + t / RISE).clamp(0., 1.)
+                    * (-(t - 0.034).max(0.) / 0.12).exp()
             })
             .fold(0., f64::max);
         (1. + kick * self.live) as f32
@@ -240,6 +243,27 @@ mod tests {
             ));
         }
         assert_eq!(pulse.samples.iter().filter(|s| s.hit > 0.).count(), 1);
+    }
+
+    #[test]
+    fn logo_rises_over_several_frames_and_peaks_after_the_hit() {
+        let mut pulse = Pulse::new(0.22);
+        pulse.live = 1.;
+        pulse.samples.push_back(Sample {
+            time: 1.,
+            level: 1.,
+            hit: 1.,
+        });
+        let mut at = |t: f64| {
+            pulse.clock = 1.22 + t;
+            pulse.logo()
+        };
+        assert_eq!(at(-0.07), 1.);
+        assert!((at(0.05) - 1.3).abs() < 1e-6);
+        for ms in -100..300 {
+            let t = ms as f64 / 1000.;
+            assert!((at(t + 1. / 30.) - at(t)).abs() < 0.11, "{ms}");
+        }
     }
 
     #[test]
