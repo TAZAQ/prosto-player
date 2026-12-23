@@ -239,6 +239,11 @@ impl App {
                     p.set_speed(p.speed + if key == Key::Period { 0.05 } else { -0.05 });
                 }
                 Key::Period | Key::Comma if mods.is_none() => p.step_frame(key == Key::Period),
+                // TEMPORARY, POC only: compare frame rates of the audio screen.
+                Key::Backslash if mods.is_none() => {
+                    p.fps = 90 - p.fps;
+                    p.notify(format!("{} {}", p.fps, tr("fps", "кадров/с")));
+                }
                 // TEMPORARY, POC only: tune the logo pulse and the picture delay by ear.
                 Key::Minus | Key::Equals if mods.is_none() => {
                     let step = if key == Key::Minus { -0.01 } else { 0.01 };

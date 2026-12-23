@@ -39,6 +39,8 @@ pub struct Player {
     /// The audio screen paces its own frames, so mpv events must not add more.
     paced: Arc<AtomicBool>,
     next_frame: Instant,
+    /// Frame rate of the audio screen.
+    pub fps: u32,
     /// Until then mpv may still report the previous file.
     loaded: bool,
 }
@@ -83,6 +85,7 @@ impl Player {
             metered: None,
             paced: Arc::default(),
             next_frame: Instant::now(),
+            fps: 30,
             loaded: false,
             engine: Arc::new(engine),
             queue: Queue::default(),
@@ -192,13 +195,13 @@ impl Player {
             ctx.request_repaint();
         }
         if paced {
-            const FRAME: Duration = Duration::from_nanos(1_000_000_000 / 30);
+            let frame = Duration::from_secs(1) / self.fps;
             let now = Instant::now();
-            // Input may draw extra frames. They must not shift the 30 fps grid.
+            // Input may draw extra frames. They must not shift the frame grid.
             if now >= self.next_frame {
-                self.next_frame += FRAME;
+                self.next_frame += frame;
                 if self.next_frame < now {
-                    self.next_frame = now + FRAME;
+                    self.next_frame = now + frame;
                 }
             }
             // egui subtracts the predicted frame time from every delay.

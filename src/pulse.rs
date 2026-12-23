@@ -41,35 +41,64 @@ fn parse(metadata: &str) -> Option<(f64, [f64; 2])> {
     (!levels.is_empty()).then(|| (power.sqrt(), [bass[0], bass[1]]))
 }
 
-/// Finds jumps of the bass above its recent average, scaled to the recent peak.
+struct Hit {
+    found: f64,
+    /// When the bass was loudest.
+    time: f64,
+    bass: f64,
+    /// From 0 to 1.
+    strength: f64,
+}
+
+/// Finds bass hits by their rise from the last dip and moves each to its loudest block.
 #[derive(Default)]
 struct Beat {
+    time: f64,
     average: f64,
     peak: f64,
-    /// Seconds until the next hit may count.
-    wait: f64,
+    dip: f64,
+    hits: VecDeque<Hit>,
 }
 
 impl Beat {
-    /// Returns the strength of a hit from 0 to 1, or 0 if there is none.
-    fn push(&mut self, bass: f64, dt: f64) -> f64 {
-        self.wait -= dt;
+    fn push(&mut self, bass: f64, time: f64) {
+        let dt = time - self.time;
+        self.time = time;
         self.peak = bass.max(self.peak * (-dt / 6.).exp());
-        let hit =
-            bass > 0.003 && bass > self.average * 1.5 && bass > self.peak * 0.35 && self.wait <= 0.;
-        self.average += (bass - self.average) * (1. - (-dt / 0.2).exp());
-        if !hit {
-            return 0.;
+        // Kicks tower over the average. Noise barely does, so it fades out here.
+        let punch = ((self.peak / self.average.max(1e-4) - 1.5) / 0.4).clamp(0., 1.);
+        let rise = (bass - self.average) / (0.65 * self.peak.max(1e-3));
+        let strength = rise.clamp(0., 1.) * punch;
+        if bass > 0.003 && strength > 0.08 {
+            match self.hits.back_mut() {
+                Some(hit) if time - hit.found < 0.07 => {
+                    if bass > hit.bass {
+                        (hit.time, hit.bass, hit.strength) = (time, bass, strength);
+                    }
+                }
+                last => {
+                    if bass > self.dip * 1.5 && last.is_none_or(|hit| time - hit.found > 0.1) {
+                        // The next hit needs a new dip.
+                        self.dip = bass;
+                        self.hits.push_back(Hit {
+                            found: time,
+                            time,
+                            bass,
+                            strength,
+                        });
+                    }
+                }
+            }
         }
-        self.wait = 0.25;
-        bass / self.peak
+        self.dip = bass.min(self.dip + (bass - self.dip) * (1. - (-dt / 0.1).exp()));
+        // Over the last second, or over the whole track while it is shorter.
+        self.average += (bass - self.average) * (1. - (-dt / time.clamp(dt.max(1e-3), 1.)).exp());
     }
 }
 
 struct Sample {
     time: f64,
     level: f64,
-    hit: f64,
 }
 
 #[derive(Default)]
@@ -94,7 +123,7 @@ impl Pulse {
     pub fn new(delay: f64) -> Self {
         Self {
             delay,
-            power: 0.3,
+            power: 0.25,
             ..Default::default()
         }
     }
@@ -155,38 +184,40 @@ impl Pulse {
             self.samples.push_back(Sample {
                 time: self.clock - dt,
                 level,
-                hit: self.beat.push(previous, dt),
             });
+            self.beat.push(previous, self.clock - dt);
         }
         self.samples.push_back(Sample {
             time: self.clock,
             level,
-            hit: self.beat.push(bass, dt),
         });
-        while self.samples[0].time < self.clock - self.delay - WAVE - 1. {
+        self.beat.push(bass, self.clock);
+        let old = self.clock - self.delay - WAVE - 1.;
+        while self.samples[0].time < old {
             self.samples.pop_front();
+        }
+        while self.beat.hits.front().is_some_and(|hit| hit.time < old) {
+            self.beat.hits.pop_front();
         }
     }
 
-    /// Logo size: a push, one 30 fps frame at full size, then a smooth fall.
+    /// Logo size: a push, one 30 fps frame at full size, then a fall that ends before the next
+    /// eighth note.
     pub fn logo(&self) -> f32 {
         // Hits are known `delay` ahead, so the push starts early and still peaks on the sound.
-        const RISE: f64 = 0.1;
-        const PEAK: f64 = 0.033;
+        const RISE: f64 = 0.066;
+        const PEAK: f64 = 0.025;
         let now = self.clock - self.delay;
         let kick = self
-            .samples
+            .beat
+            .hits
             .iter()
-            .filter(|s| s.hit > 0.)
-            .map(|s| {
-                let t = now - s.time - PEAK;
-                self.power
-                    * s.hit.powi(2)
-                    * (1. + t / RISE).clamp(0., 1.)
-                    * (-(t - 0.034).max(0.) / 0.12).exp()
+            .map(|hit| {
+                let t = now - hit.time - PEAK;
+                hit.strength * (1. + t / RISE).clamp(0., 1.) * (-(t - 0.034).max(0.) / 0.06).exp()
             })
             .fold(0., f64::max);
-        (1. + kick * self.live) as f32
+        (1. + kick * self.power * self.live) as f32
     }
 
     /// Height factor of a bar at `t` from the logo (0) to the edge (1).
@@ -212,25 +243,47 @@ mod tests {
 
     const DT: f64 = 1024. / 48000.;
 
-    fn hits(bass: impl Fn(f64) -> f64) -> Vec<f64> {
+    fn hits(bass: impl Fn(f64) -> f64) -> VecDeque<Hit> {
         let mut beat = Beat::default();
-        (0..470)
-            .map(|i| i as f64 * DT)
-            .filter(|&t| beat.push(bass(t), DT) > 0.)
-            .collect()
+        for i in 1..465 {
+            beat.push(bass(i as f64 * DT), i as f64 * DT);
+        }
+        beat.hits
     }
 
     #[test]
     fn finds_kicks_but_not_hum_or_silence() {
-        // Kicks at 120 BPM over a bass line, at two loudness levels.
+        // Eighth notes at 138 BPM over a bass line, every other one weaker, loud and quiet.
+        const NOTE: f64 = 60. / 138. / 2.;
         for gain in [1., 0.05] {
-            let found = hits(|t| gain * (0.1 + 0.4 * (-(t % 0.5) / 0.08).exp()));
-            assert_eq!(found.len(), 21, "{found:?}");
-            assert!(found.iter().all(|t| t % 0.5 < 2. * DT), "{found:?}");
+            let found = hits(|t| {
+                let accent = if ((t / NOTE) as usize).is_multiple_of(2) {
+                    0.4
+                } else {
+                    0.25
+                };
+                // The bass swells for 40 ms, so the first loud block is not the loudest.
+                let t = t % NOTE;
+                gain * (0.05 + accent * (t / 0.04).min(1.) * (-(t - 0.04).max(0.) / 0.04).exp())
+            });
+            assert_eq!(found.len(), (464. * DT / NOTE) as usize + 1);
+            for (i, hit) in found.iter().enumerate().skip(10) {
+                let late = hit.time - i as f64 * NOTE - 0.04;
+                assert!(late.abs() < DT, "{i} {late}");
+                assert_eq!(
+                    hit.strength > 0.8,
+                    i.is_multiple_of(2),
+                    "{i} {}",
+                    hit.strength
+                );
+            }
         }
         // A steady hum may only count once, when it starts.
         assert_eq!(hits(|_| 0.5).len(), 1);
         assert!(hits(|_| 0.).is_empty());
+        // Ripple of a noisy but steady bass.
+        let noise = hits(|t| 0.1 + 0.03 * (t * 31.).sin());
+        assert!(noise.iter().skip(1).all(|hit| hit.time < 1.));
     }
 
     #[test]
@@ -242,27 +295,30 @@ mod tests {
                 r#"{{"a.1.RMS_level":"-9","a.2.RMS_level":"{previous}","a.3.RMS_level":"{bass}"}}"#
             ));
         }
-        assert_eq!(pulse.samples.iter().filter(|s| s.hit > 0.).count(), 1);
+        assert_eq!(pulse.beat.hits.len(), 1);
     }
 
     #[test]
     fn logo_rises_over_several_frames_and_peaks_after_the_hit() {
         let mut pulse = Pulse::new(0.22);
         pulse.live = 1.;
-        pulse.samples.push_back(Sample {
+        pulse.beat.hits.push_back(Hit {
+            found: 1.,
             time: 1.,
-            level: 1.,
-            hit: 1.,
+            bass: 1.,
+            strength: 1.,
         });
         let mut at = |t: f64| {
             pulse.clock = 1.22 + t;
             pulse.logo()
         };
-        assert_eq!(at(-0.07), 1.);
-        assert!((at(0.05) - 1.3).abs() < 1e-6);
+        assert_eq!(at(-0.05), 1.);
+        assert!((at(0.04) - 1.25).abs() < 1e-6);
+        // Deflated before the next eighth note at 138 BPM starts to push.
+        assert!(at(0.04 + 0.217 - 0.066) < 1.03);
         for ms in -100..300 {
             let t = ms as f64 / 1000.;
-            assert!((at(t + 1. / 30.) - at(t)).abs() < 0.11, "{ms}");
+            assert!((at(t + 1. / 30.) - at(t)).abs() < 0.13, "{ms}");
         }
     }
 
