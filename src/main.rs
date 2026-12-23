@@ -4,6 +4,7 @@ mod instance;
 mod locale;
 mod player;
 mod plugins;
+mod pulse;
 mod queue;
 mod ui;
 mod video;
@@ -264,6 +265,7 @@ impl eframe::App for App {
             self.player.add(paths, true);
         }
         self.input(ctx);
+        self.player.animate(ctx);
         let hide = self.player.video_ratio.is_some() && self.panel.is_none() && !self.player.paused;
         let timeout = Duration::from_millis(2400);
         let visible = !hide || self.last_input.elapsed() < timeout;

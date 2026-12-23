@@ -332,13 +332,20 @@ impl App {
         let c = r.center() - vec2(0., if short { 24. } else { 14. });
         let scale = ((r.height() - 120.) / 300.).clamp(0.55, 1.);
         let logo = c - vec2(0., 66. * scale);
+        let size = 108. * scale * self.player.pulse.logo();
+        // The bars step aside with the edge of the logo and stay put at the far end.
+        let push = (size - 108. * scale) / 2.;
         let painter = ui.painter();
         let width = (r.width() * 0.43).min(402.);
         for i in 0..55 {
             let t = i as f32 / 55.;
-            let x = 68. * scale + (width - 68. * scale) * t;
+            let x = 68. * scale + (width - 68. * scale) * t + push * (1. - t);
             let peak = (t * 16. + 0.7).sin().abs().powf(3.);
-            let h = 3. + (1. - t).powi(2) * (28. + 50. * peak) * (i as f32 * 2.7 + 0.9).sin().abs();
+            let h = 3.
+                + (1. - t).powi(2)
+                    * (28. + 50. * peak)
+                    * (i as f32 * 2.7 + 0.9).sin().abs()
+                    * self.player.pulse.bar(t);
             let color = BG.lerp_to_gamma(ACCENT, (1. - t).powf(1.45) * 0.63);
             for sign in [-1., 1.] {
                 painter.rect_filled(rect(logo + vec2(sign * x, 0.), 2.7, h * scale), 2, color);
@@ -346,7 +353,7 @@ impl App {
         }
         painter.image(
             self.logo.id(),
-            rect(logo, 108. * scale, 108. * scale),
+            rect(logo, size, size),
             Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
             Color32::WHITE,
         );
