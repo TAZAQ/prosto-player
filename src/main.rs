@@ -239,7 +239,16 @@ impl App {
                     p.set_speed(p.speed + if key == Key::Period { 0.05 } else { -0.05 });
                 }
                 Key::Period | Key::Comma if mods.is_none() => p.step_frame(key == Key::Period),
-                // TEMPORARY, POC only: tune the picture delay by ear.
+                // TEMPORARY, POC only: tune the logo pulse and the picture delay by ear.
+                Key::Minus | Key::Equals if mods.is_none() => {
+                    let step = if key == Key::Minus { -0.01 } else { 0.01 };
+                    p.pulse.power = (p.pulse.power + step).clamp(0., 0.2);
+                    let percent = (p.pulse.power * 100.).round();
+                    p.notify(format!(
+                        "{} {percent}%",
+                        tr("Pulse strength", "Сила пульса")
+                    ));
+                }
                 Key::OpenBracket | Key::CloseBracket => {
                     let step = if key == Key::OpenBracket { -0.02 } else { 0.02 };
                     p.pulse.delay = (p.pulse.delay + step).clamp(0., 1.);

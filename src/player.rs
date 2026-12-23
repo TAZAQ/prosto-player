@@ -8,7 +8,10 @@ use eframe::egui;
 use mpv_engine::{EndReason, Engine, PlaybackEvent, PropertyFormat, PropertyValue};
 use std::{
     path::PathBuf,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -33,6 +36,9 @@ pub struct Player {
     pub pulse: Pulse,
     /// Channel layout the level filter was built for.
     metered: Option<String>,
+    /// The audio screen paces its own frames, so mpv events must not add more.
+    paced: Arc<AtomicBool>,
+    next_frame: Instant,
     /// Until then mpv may still report the previous file.
     loaded: bool,
 }
@@ -58,8 +64,12 @@ fn configured() -> mpv_engine::EngineBuilder {
 impl Player {
     pub fn new(ctx: &egui::Context) -> mpv_engine::Result<Self> {
         let engine = configured().build()?;
-        video::attach(&engine, ctx)?;
-        Self::from_engine(engine)
+        let paced = Arc::new(AtomicBool::new(false));
+        video::attach(&engine, ctx, paced.clone())?;
+        Ok(Self {
+            paced,
+            ..Self::from_engine(engine)?
+        })
     }
 
     fn from_engine(engine: Engine) -> mpv_engine::Result<Self> {
@@ -71,6 +81,8 @@ impl Player {
         Ok(Self {
             pulse: Pulse::new(buffer + 0.06),
             metered: None,
+            paced: Arc::default(),
+            next_frame: Instant::now(),
             loaded: false,
             engine: Arc::new(engine),
             queue: Queue::default(),
@@ -174,9 +186,24 @@ impl Player {
         }
         let playing = shown && self.loaded && !self.paused;
         let metadata = playing.then(|| self.meter()).flatten();
-        if self.pulse.advance(playing, metadata) {
-            // egui takes one 60 Hz frame off the delay. This leaves 16 ms, not a busy loop.
-            ctx.request_repaint_after(Duration::from_millis(33));
+        let paced = self.pulse.advance(playing, metadata) && self.video_ratio.is_none();
+        if self.paced.swap(paced, Ordering::Relaxed) && !paced {
+            // Pick up an event that arrived while its repaint was held back.
+            ctx.request_repaint();
+        }
+        if paced {
+            const FRAME: Duration = Duration::from_nanos(1_000_000_000 / 30);
+            let now = Instant::now();
+            // Input may draw extra frames. They must not shift the 30 fps grid.
+            if now >= self.next_frame {
+                self.next_frame += FRAME;
+                if self.next_frame < now {
+                    self.next_frame = now + FRAME;
+                }
+            }
+            // egui subtracts the predicted frame time from every delay.
+            let early = ctx.input(|i| Duration::from_secs_f32(i.predicted_dt));
+            ctx.request_repaint_after(self.next_frame - now + early);
         }
     }
 

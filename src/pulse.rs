@@ -4,26 +4,29 @@ use std::{collections::VecDeque, time::Instant};
 /// Seconds a level takes to travel from the logo to the outermost bar.
 const WAVE: f64 = 0.6;
 
-/// The output keeps the input channels bit for bit. The bass rides along as one extra channel.
+/// The output keeps the input channels bit for bit. The bass rides along in two extra
+/// channels: the newest block and the one before it, which a 30 fps poll could miss.
 pub fn filter(layout: &str, channels: i64, rate: i64) -> String {
     let join = |sep: &str, f: fn(i64) -> String| (0..channels).map(f).collect::<Vec<_>>().join(sep);
     // amerge reorders channels unless the layouts overlap, so reuse a channel the input has.
     let bass = if channels == 1 { "mono" } else { "FL" };
     let mix = join("+", |i| format!("c{i}"));
     let keep = join("|", |i| format!("c{i}=c{i}"));
+    let block = rate * 1024 / 48000;
     // Sub bass below 80 Hz sustains between kicks in dense mixes and hides them.
     format!(
         "@v:lavfi=[asplit[a][b];\
-         [b]pan={bass}|c0<{mix},highpass=f=80,highpass=f=80,lowpass=f=150[m];\
-         [a][m]amerge=inputs=2,asetnsamples={}:p=0,\
+         [b]pan={bass}|c0<{mix},highpass=f=80,highpass=f=80,lowpass=f=150,asplit[m][n];\
+         [n]adelay={block}S[d];\
+         [a][d][m]amerge=inputs=3,asetnsamples={block}:p=0,\
          astats=metadata=1:reset=1:measure_perchannel=RMS_level:measure_overall=none,\
-         pan={layout}|{keep}]",
-        rate * 1024 / 48000
+         pan={layout}|{keep}]"
     )
 }
 
-/// Reads mpv's `{"lavfi.astats.1.RMS_level":"-9.1",…}` as linear (loudness, bass).
-fn parse(metadata: &str) -> Option<(f64, f64)> {
+/// Reads mpv's `{"lavfi.astats.1.RMS_level":"-9.1",…}` as linear loudness and
+/// the bass of the previous and the newest block.
+fn parse(metadata: &str) -> Option<(f64, [f64; 2])> {
     let mut levels = metadata
         .split(".RMS_level\":\"")
         .skip(1)
@@ -33,9 +36,9 @@ fn parse(metadata: &str) -> Option<(f64, f64)> {
             (!db.is_nan()).then(|| 10f64.powf(db.min(0.) / 20.))
         })
         .collect::<Option<Vec<_>>>()?;
-    let bass = levels.pop()?;
+    let bass = levels.split_off(levels.len().checked_sub(2)?);
     let power = levels.iter().map(|v| v * v).sum::<f64>() / levels.len() as f64;
-    (!levels.is_empty()).then(|| (power.sqrt(), bass))
+    (!levels.is_empty()).then(|| (power.sqrt(), [bass[0], bass[1]]))
 }
 
 /// Finds jumps of the bass above its recent average, scaled to the recent peak.
@@ -73,12 +76,15 @@ struct Sample {
 pub struct Pulse {
     /// Seconds between measuring a sound and hearing it.
     pub delay: f64,
+    /// How much the hardest hit enlarges the logo.
+    pub power: f64,
     /// Runs only during playback, so a pause keeps the wave in step with the audio buffer.
     clock: f64,
     tick: Option<Instant>,
     /// 0 is the still picture, 1 follows the sound.
     live: f64,
     raw: String,
+    bass: f64,
     beat: Beat,
     loudest: f64,
     samples: VecDeque<Sample>,
@@ -88,6 +94,7 @@ impl Pulse {
     pub fn new(delay: f64) -> Self {
         Self {
             delay,
+            power: 0.12,
             ..Default::default()
         }
     }
@@ -95,6 +102,7 @@ impl Pulse {
     /// Forgets the previous track.
     pub fn reset(&mut self) {
         *self = Self {
+            power: self.power,
             live: self.live,
             tick: self.tick,
             ..Self::new(self.delay)
@@ -133,14 +141,26 @@ impl Pulse {
         if raw == self.raw && dt < 0.06 {
             return;
         }
-        let Some((level, bass)) = parse(&raw) else {
+        let Some((level, [previous, bass])) = parse(&raw) else {
             return;
         };
         self.raw = raw;
         self.loudest = level.max(self.loudest * (-dt / 6.).exp());
+        let level = (level / self.loudest.max(0.003)).powi(2);
+        // The previous block is news only if the last poll missed it.
+        let missed = previous != self.bass;
+        self.bass = bass;
+        let dt = if missed { dt / 2. } else { dt };
+        if missed {
+            self.samples.push_back(Sample {
+                time: self.clock - dt,
+                level,
+                hit: self.beat.push(previous, dt),
+            });
+        }
         self.samples.push_back(Sample {
             time: self.clock,
-            level: (level / self.loudest.max(0.003)).powi(2),
+            level,
             hit: self.beat.push(bass, dt),
         });
         while self.samples[0].time < self.clock - self.delay - WAVE - 1. {
@@ -148,7 +168,7 @@ impl Pulse {
         }
     }
 
-    /// Logo size: a 30 ms push of 4 to 6%, then a smooth fall.
+    /// Logo size: a quick push, one 30 fps frame at full size, then a smooth fall.
     pub fn logo(&self) -> f32 {
         let now = self.clock - self.delay;
         let kick = self
@@ -157,7 +177,10 @@ impl Pulse {
             .filter(|s| s.hit > 0. && s.time <= now)
             .map(|s| {
                 let t = now - s.time;
-                (0.04 + 0.02 * s.hit) * (t / 0.03).min(1.) * (-(t - 0.03).max(0.) / 0.12).exp()
+                self.power
+                    * s.hit.powi(2)
+                    * (t / 0.033).min(1.)
+                    * (-(t - 0.067).max(0.) / 0.12).exp()
             })
             .fold(0., f64::max);
         (1. + kick * self.live) as f32
@@ -208,10 +231,22 @@ mod tests {
     }
 
     #[test]
+    fn a_block_skipped_by_the_poll_still_counts() {
+        let mut pulse = Pulse::default();
+        for (previous, bass) in [(-60, -60), (-60, -60), (-10, -40), (-40, -50)] {
+            pulse.clock += 2. * DT;
+            pulse.measure(format!(
+                r#"{{"a.1.RMS_level":"-9","a.2.RMS_level":"{previous}","a.3.RMS_level":"{bass}"}}"#
+            ));
+        }
+        assert_eq!(pulse.samples.iter().filter(|s| s.hit > 0.).count(), 1);
+    }
+
+    #[test]
     fn parses_levels() {
-        let raw = r#"{"lavfi.astats.1.RMS_level":"-20.0","lavfi.astats.2.RMS_level":"-20.0","lavfi.astats.3.RMS_level":"-inf"}"#;
-        let (level, bass) = parse(raw).unwrap();
-        assert!((level - 0.1).abs() < 1e-9 && bass == 0.);
+        let raw = r#"{"lavfi.astats.1.RMS_level":"-20.0","lavfi.astats.2.RMS_level":"-20.0","lavfi.astats.3.RMS_level":"-20.0","lavfi.astats.4.RMS_level":"-inf"}"#;
+        let (level, [previous, bass]) = parse(raw).unwrap();
+        assert!((level - 0.1).abs() < 1e-9 && previous == 0.1 && bass == 0.);
         for bad in [
             "",
             "{}",
@@ -225,7 +260,7 @@ mod tests {
     #[test]
     fn silence_stays_finite_and_still() {
         let mut pulse = Pulse::default();
-        let silent = r#"{"lavfi.astats.1.RMS_level":"-inf","lavfi.astats.2.RMS_level":"-inf"}"#;
+        let silent = r#"{"lavfi.astats.1.RMS_level":"-inf","lavfi.astats.2.RMS_level":"-inf","lavfi.astats.3.RMS_level":"-inf"}"#;
         pulse.live = 1.;
         for _ in 0..100 {
             pulse.clock += DT;

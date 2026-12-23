@@ -5,7 +5,10 @@ use eframe::{
 };
 use mpv_engine::{Engine, GlRenderOptions};
 use std::ffi::{CString, c_void};
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Duration;
 
 fn gl_symbol(name: &str) -> *mut c_void {
@@ -31,12 +34,20 @@ fn gl_symbol(name: &str) -> *mut c_void {
     }
 }
 
-pub fn attach(engine: &Engine, ctx: &egui::Context) -> mpv_engine::Result<()> {
+pub fn attach(
+    engine: &Engine,
+    ctx: &egui::Context,
+    paced: Arc<AtomicBool>,
+) -> mpv_engine::Result<()> {
     // In egui 0.33 a zero delay requests two passes. One is enough for an mpv event.
     const REPAINT: Duration = Duration::from_millis(1);
     let redraw = ctx.clone();
     let wake = ctx.clone();
-    engine.set_wakeup_callback(move || wake.request_repaint_after(REPAINT));
+    engine.set_wakeup_callback(move || {
+        if !paced.load(Ordering::Relaxed) {
+            wake.request_repaint_after(REPAINT);
+        }
+    });
     // eframe keeps the single Glow context current at startup, paint and on_exit.
     unsafe {
         engine.attach_gl_render(
