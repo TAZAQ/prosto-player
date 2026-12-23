@@ -116,7 +116,7 @@ enum Panel {
 
 struct App {
     player: Player,
-    // Fields drop in order: mpv stops reading the streams before the plugins exit.
+    // Fields drop in order: mpv stops reading the media before the plugins exit.
     plugins: Vec<Host>,
     incoming: Receiver<Vec<PathBuf>>,
     selection: Selection,
@@ -276,10 +276,10 @@ impl eframe::App for App {
         for (i, plugin) in self.plugins.iter_mut().enumerate() {
             for event in plugin.poll() {
                 match event {
-                    Event::Add { streams } => {
-                        if let Err(rejected) = self.player.add_streams(i, streams) {
-                            for stream in rejected {
-                                plugin.send(Message::Removed { id: stream.id });
+                    Event::Add { items } => {
+                        if let Err(rejected) = self.player.add_media(i, items) {
+                            for item in rejected {
+                                plugin.send(Message::Removed { id: item.id });
                             }
                         }
                     }

@@ -17,7 +17,7 @@ pub enum Message {
     Click { id: String },
     /// A `Check` was toggled.
     Check { id: String, on: bool },
-    /// The stream has left the playlist or was rejected. Sent once per stream.
+    /// The item has left the playlist or was rejected. Sent once per item.
     Removed { id: String },
 }
 
@@ -25,8 +25,8 @@ pub enum Message {
 pub enum Event {
     /// Replaces the controls of this plugin in the playlist panel.
     View { elements: Vec<Element> },
-    /// Appends to the playlist. One bad URL rejects the whole list.
-    Add { streams: Vec<Stream> },
+    /// Appends to the playlist. One bad source rejects the whole list.
+    Add { items: Vec<Media> },
     /// Shows a short message.
     Error { text: String },
 }
@@ -56,10 +56,16 @@ pub enum Element {
     },
 }
 
-pub struct Stream {
+pub struct Media {
     /// Never reused by this plugin.
     pub id: String,
     pub title: String,
+    pub source: Source,
+}
+
+pub enum Source {
     /// `http://` or `https://`
-    pub url: String,
+    Stream { url: String },
+    /// An absolute path to a finished media file. The player never deletes it.
+    File { path: String },
 }

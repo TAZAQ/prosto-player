@@ -1,4 +1,7 @@
-use crate::{plugins::v1::Stream, tr};
+use crate::{
+    plugins::v1::{Media, Source},
+    tr,
+};
 use std::cmp::Ordering;
 use std::fs;
 use std::io::{self, Read};
@@ -13,7 +16,7 @@ const PLAYLISTS: &[&str] = &["m3u", "m3u8", "pls"];
 
 pub enum Item {
     Local(PathBuf),
-    Stream { plugin: usize, stream: Stream },
+    Plugin { plugin: usize, media: Media },
 }
 
 impl Item {
@@ -24,8 +27,12 @@ impl Item {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned(),
-            Self::Stream { stream, .. } => stream.title.clone(),
+            Self::Plugin { media, .. } => media.title.clone(),
         }
+    }
+
+    pub fn is_stream(&self) -> bool {
+        matches!(self, Self::Plugin { media, .. } if matches!(media.source, Source::Stream { .. }))
     }
 }
 
@@ -102,7 +109,7 @@ impl Queue {
             let Some(file) = playlist_path(base, entry) else {
                 return;
             };
-            if !matches_extension(&file, PLAYLISTS) && file.is_file() {
+            if is_media(&file) {
                 self.items.push(Item::Local(file));
             }
         };
@@ -136,6 +143,11 @@ impl Queue {
 fn matches_extension(path: &Path, extensions: &[&str]) -> bool {
     path.extension()
         .is_some_and(|ext| extensions.iter().any(|e| ext.eq_ignore_ascii_case(e)))
+}
+
+/// One local file as opposed to a folder or a playlist. The format is left to mpv.
+pub fn is_media(path: &Path) -> bool {
+    local(path) && !matches_extension(path, PLAYLISTS) && path.is_file()
 }
 
 fn local(path: &Path) -> bool {
@@ -243,7 +255,7 @@ mod tests {
         let paths = |items: &[Item]| -> Vec<PathBuf> {
             let path = |item: &Item| match item {
                 Item::Local(path) => path.clone(),
-                Item::Stream { stream, .. } => panic!("{}", stream.url),
+                Item::Plugin { media, .. } => panic!("{}", media.title),
             };
             items.iter().map(path).collect()
         };

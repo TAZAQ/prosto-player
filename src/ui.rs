@@ -940,7 +940,7 @@ impl App {
                                 .corner_radius(7);
                             let hint = match &p.queue.items[i] {
                                 Item::Local(path) => path.display().to_string(),
-                                Item::Stream { .. } => name,
+                                Item::Plugin { .. } => name,
                             };
                             if ui
                                 .add_sized([ui.available_width() - 42., 40.], row)
@@ -960,8 +960,8 @@ impl App {
                     }
                 });
                 if let Some(i) = remove {
-                    if let Some(Item::Stream { plugin, stream }) = p.remove(i) {
-                        self.plugins[plugin].send(Message::Removed { id: stream.id });
+                    if let Some(Item::Plugin { plugin, media }) = p.remove(i) {
+                        self.plugins[plugin].send(Message::Removed { id: media.id });
                     }
                     if p.queue.items.is_empty() {
                         ui.ctx()

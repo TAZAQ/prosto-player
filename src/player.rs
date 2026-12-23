@@ -1,14 +1,14 @@
 use crate::tr;
 use crate::{
-    plugins::v1::Stream,
+    plugins::v1::{Media, Source},
     pulse::{self, Pulse},
-    queue::{Item, Queue},
+    queue::{self, Item, Queue},
     video::{self, Aspect},
 };
 use eframe::egui;
 use mpv_engine::{EndReason, Engine, PlaybackEvent, PropertyFormat, PropertyValue};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -126,26 +126,35 @@ impl Player {
         self.added(added, play_now);
     }
 
-    /// Hands the streams back if they are rejected.
-    pub fn add_streams(&mut self, plugin: usize, streams: Vec<Stream>) -> Result<(), Vec<Stream>> {
-        // mpv would also accept file paths and its own pseudo-protocols here.
-        if let Some(bad) = streams
-            .iter()
-            .find(|s| !s.url.starts_with("http://") && !s.url.starts_with("https://"))
-        {
+    /// Hands the items back if they are rejected.
+    pub fn add_media(&mut self, plugin: usize, items: Vec<Media>) -> Result<(), Vec<Media>> {
+        let bad = items.iter().find_map(|media| {
+            let (valid, reason) = match &media.source {
+                // mpv would also accept file paths and its own pseudo-protocols here.
+                Source::Stream { url } => (
+                    url.starts_with("http://") || url.starts_with("https://"),
+                    tr("expected an HTTP address", "нужен адрес HTTP"),
+                ),
+                Source::File { path } => (
+                    Path::new(path).is_absolute() && queue::is_media(Path::new(path)),
+                    tr("file unavailable", "файл недоступен"),
+                ),
+            };
+            (!valid).then_some((media, reason))
+        });
+        if let Some((media, reason)) = bad {
             self.notify(format!(
-                "{} «{}»: {}",
+                "{} «{}»: {reason}",
                 tr("Could not open", "Не удалось открыть"),
-                bad.title,
-                tr("expected an HTTP address", "нужен адрес HTTP")
+                media.title,
             ));
-            return Err(streams);
+            return Err(items);
         }
         let first = self.queue.items.len();
-        let items = streams.into_iter();
+        let items = items.into_iter();
         self.queue
             .items
-            .extend(items.map(|stream| Item::Stream { plugin, stream }));
+            .extend(items.map(|media| Item::Plugin { plugin, media }));
         self.added(Ok(first), false);
         Ok(())
     }
@@ -177,7 +186,10 @@ impl Player {
         };
         let source = match item {
             Item::Local(path) => path.to_str(),
-            Item::Stream { stream, .. } => Some(stream.url.as_str()),
+            Item::Plugin { media, .. } => match &media.source {
+                Source::Stream { url } => Some(url.as_str()),
+                Source::File { path } => Some(path.as_str()),
+            },
         };
         let Some(source) = source else {
             self.notify(tr(
@@ -186,10 +198,7 @@ impl Player {
             ));
             return;
         };
-        let keep_open = match item {
-            Item::Local(_) => "no",
-            Item::Stream { .. } => "yes",
-        };
+        let keep_open = if item.is_stream() { "yes" } else { "no" };
         // The next track may have other channels. The filter is rebuilt once they are known.
         let source = source.to_owned();
         self.unmeter();
@@ -421,7 +430,7 @@ impl Player {
             ));
         }
         // Stay on a broken stream so that the user can retry it.
-        let hold = failed && matches!(self.queue.items[i], Item::Stream { .. });
+        let hold = failed && self.queue.items[i].is_stream();
         if !hold && i + 1 < self.queue.items.len() {
             self.play(i + 1);
         } else {
@@ -500,7 +509,7 @@ pub mod tests {
         Player::from_engine(engine).unwrap()
     }
 
-    fn silence(seconds: u32) -> Vec<u8> {
+    pub fn silence(seconds: u32) -> Vec<u8> {
         const RATE: u32 = 8000;
         let size = RATE * seconds;
         let mut wav = b"RIFF".to_vec();
@@ -542,15 +551,24 @@ pub mod tests {
         url
     }
 
-    fn stream(url: String) -> Stream {
-        Stream {
+    fn media(title: &str, source: Source) -> Media {
+        Media {
             id: String::new(),
-            title: "Поток".into(),
-            url,
+            title: title.into(),
+            source,
         }
     }
 
-    fn wait(p: &mut Player, done: impl Fn(&Player) -> bool) {
+    fn stream(url: String) -> Media {
+        media("Поток", Source::Stream { url })
+    }
+
+    fn file(path: &Path) -> Media {
+        let path = path.to_str().unwrap().into();
+        media("Файл плагина", Source::File { path })
+    }
+
+    pub fn wait(p: &mut Player, done: impl Fn(&Player) -> bool) {
         let ctx = egui::Context::default();
         let start = Instant::now();
         while !done(p) {
@@ -569,7 +587,7 @@ pub mod tests {
         for (url, played) in [(refused, 0.), (serve(20, 1), 0.5)] {
             let mut p = headless();
             assert!(
-                p.add_streams(0, vec![stream(url), stream(serve(1, 1))])
+                p.add_media(0, vec![stream(url), stream(serve(1, 1))])
                     .is_ok()
             );
             for _ in 0..2 {
@@ -588,7 +606,7 @@ pub mod tests {
         let mut p = headless();
         for url in ["", "/a.mkv", "file:///a.mkv", "edl://a.mkv", "magnet:?xt=a"] {
             let streams = vec![stream("http://a".into()), stream(url.into())];
-            assert_eq!(p.add_streams(0, streams).unwrap_err().len(), 2);
+            assert_eq!(p.add_media(0, streams).unwrap_err().len(), 2);
             assert!(p.queue.items.is_empty() && p.toast.take().is_some());
         }
         // Everything outside plugins still treats an address as a missing local file.
@@ -597,11 +615,66 @@ pub mod tests {
     }
 
     #[test]
+    fn plugins_add_only_single_absolute_files() {
+        let dir = std::env::temp_dir().join(format!("prosto-media-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let good = dir.join("Готовое видео.mkv");
+        let playlist = dir.join("list.m3u8");
+        for path in [&good, &playlist] {
+            std::fs::write(path, "").unwrap();
+        }
+        // Tests run in the package folder, so this relative path does exist.
+        let relative = Path::new("Cargo.toml");
+        assert!(relative.is_file());
+        let uri = PathBuf::from(format!("file://{}", good.display()));
+        let missing = dir.join("missing.mkv");
+        let mut p = headless();
+        for bad in [&dir, &playlist, relative, &uri, &missing, Path::new("")] {
+            let rejected = p.add_media(0, vec![file(&good), file(bad)]).unwrap_err();
+            assert_eq!(rejected.len(), 2);
+            assert!(p.queue.items.is_empty() && p.toast.take().is_some());
+        }
+        assert!(p.add_media(0, vec![file(&good)]).is_ok());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn plugin_files_play_like_local_files() {
+        let dir = std::env::temp_dir().join(format!("prosto-files-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let [broken, gone, good] = ["broken.mkv", "gone.wav", "good.wav"].map(|f| dir.join(f));
+        std::fs::write(&broken, "not a video").unwrap();
+        for path in [&gone, &good] {
+            std::fs::write(path, silence(1)).unwrap();
+        }
+        let mut p = headless();
+        let items = vec![
+            stream(serve(1, 1)),
+            file(&broken),
+            file(&gone),
+            file(&good),
+            stream(serve(1, 1)),
+        ];
+        assert!(p.add_media(0, items).is_ok());
+        std::fs::remove_file(gone).unwrap();
+        for skipped in [1, 2] {
+            wait(&mut p, |p| p.queue.current == Some(skipped + 1));
+            assert!(p.toast.take().unwrap().0.contains("Файл плагина"));
+        }
+        wait(&mut p, |p| p.position > 0.);
+        let keep_open = p.engine.get_property::<String>("keep-open").unwrap();
+        assert_eq!(keep_open, "no");
+        wait(&mut p, |p| p.finished);
+        assert!(p.queue.current == Some(4) && p.toast.is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn seeking_to_the_end_of_a_stream_is_not_a_failure() {
         for key in [false, true] {
             let mut p = headless();
             let streams = vec![stream(serve(20, 20)), stream(serve(20, 20))];
-            assert!(p.add_streams(0, streams).is_ok());
+            assert!(p.add_media(0, streams).is_ok());
             wait(&mut p, |p| p.position > 0.);
             if key {
                 p.engine.seek_relative(30.).unwrap();
@@ -617,7 +690,7 @@ pub mod tests {
     #[test]
     fn streams_end_normally_while_the_window_is_blocked() {
         let mut p = headless();
-        assert!(p.add_streams(0, vec![stream(serve(7, 7))]).is_ok());
+        assert!(p.add_media(0, vec![stream(serve(7, 7))]).is_ok());
         wait(&mut p, |p| p.position > 0.);
         // For example, by a file dialog.
         thread::sleep(Duration::from_secs(8));
@@ -630,9 +703,9 @@ pub mod tests {
         let file = std::env::temp_dir().join(format!("prosto-broken-{}.mkv", std::process::id()));
         std::fs::write(&file, "not a video").unwrap();
         let mut p = headless();
-        assert!(p.add_streams(0, vec![stream(serve(1, 1))]).is_ok());
+        assert!(p.add_media(0, vec![stream(serve(1, 1))]).is_ok());
         p.add(vec![file.clone()], false);
-        assert!(p.add_streams(0, vec![stream(serve(1, 1))]).is_ok());
+        assert!(p.add_media(0, vec![stream(serve(1, 1))]).is_ok());
         p.toast = None;
         wait(&mut p, |p| p.queue.current == Some(1));
         assert!(p.toast.is_none());

@@ -1,4 +1,4 @@
-use super::v1::{Element, Event, Message, Stream};
+use super::v1::{Element, Event, Media, Message, Source};
 use std::sync::mpsc::{Receiver, Sender};
 
 // One download shared by several playlist items.
@@ -16,7 +16,7 @@ impl Drop for Session {
 struct Example {
     russian: bool,
     searches: usize,
-    files: Vec<(Stream, bool)>,
+    files: Vec<(Media, bool)>,
     sessions: Vec<Session>,
 }
 
@@ -47,10 +47,12 @@ impl Example {
                     return Some(Event::Error { text });
                 }
                 self.searches += 1;
-                let file = |i| Stream {
+                let file = |i| Media {
                     id: format!("{}-{i}", self.searches),
                     title: format!("Серия {i}"),
-                    url: format!("{text}/{i}"),
+                    source: Source::Stream {
+                        url: format!("{text}/{i}"),
+                    },
                 };
                 self.files = (1..=3).map(|i| (file(i), true)).collect();
             }
@@ -63,11 +65,11 @@ impl Example {
             }
             Message::Click { .. } => {
                 let files = std::mem::take(&mut self.files).into_iter();
-                let streams: Vec<_> = files.filter(|f| f.1).map(|f| f.0).collect();
-                if !streams.is_empty() {
-                    let ids = streams.iter().map(|s| s.id.clone()).collect();
+                let items: Vec<_> = files.filter(|f| f.1).map(|f| f.0).collect();
+                if !items.is_empty() {
+                    let ids = items.iter().map(|s| s.id.clone()).collect();
                     self.sessions.push(Session { ids });
-                    return Some(Event::Add { streams });
+                    return Some(Event::Add { items });
                 }
             }
             Message::Removed { id } => {

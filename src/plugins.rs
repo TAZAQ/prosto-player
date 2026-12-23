@@ -102,7 +102,7 @@ mod tests {
     use crate::{
         App, Panel,
         instance::Selection,
-        player::tests::{headless, serve},
+        player::tests::{self as player, headless, serve},
         queue::Item,
         ui,
     };
@@ -270,13 +270,14 @@ mod tests {
     #[test]
     fn rejected_streams_are_released() {
         fn run(messages: Receiver<Message>, events: Sender<Event>) {
-            let stream = Stream {
+            let url = "file:///a.mkv".into();
+            let item = Media {
                 id: "released".into(),
                 title: "Файл".into(),
-                url: "file:///a.mkv".into(),
+                source: Source::Stream { url },
             };
-            let streams = vec![stream];
-            events.send(Event::Add { streams }).unwrap();
+            let items = vec![item];
+            events.send(Event::Add { items }).unwrap();
             for message in messages {
                 if let Message::Removed { id: text } = message {
                     // Let the window go idle, so that only this event can wake it.
@@ -290,6 +291,38 @@ mod tests {
         w.app.panel = Some(Panel::Queue);
         w.wait_for("released");
         assert!(w.app.player.toast.is_some());
+    }
+
+    #[test]
+    fn plugin_file_plays_and_is_released_but_not_deleted() {
+        fn path() -> std::path::PathBuf {
+            std::env::temp_dir().join(format!("prosto-plugin-{}.wav", std::process::id()))
+        }
+        std::fs::write(path(), player::silence(20)).unwrap();
+        let mut w = Window::new(|messages, events| {
+            let path = path().to_str().unwrap().into();
+            let item = Media {
+                id: "released".into(),
+                title: "Готовое видео".into(),
+                source: Source::File { path },
+            };
+            let items = vec![item];
+            events.send(Event::Add { items }).unwrap();
+            for message in messages {
+                if let Message::Removed { id: text } = message {
+                    let elements = vec![Element::Text { text }];
+                    events.send(Event::View { elements }).unwrap();
+                }
+            }
+        });
+        w.wait(|app, _| app.player.queue.current == Some(0));
+        player::wait(&mut w.app.player, |p| p.position > 0.);
+        assert_eq!(w.app.player.title(), "Готовое видео");
+        w.app.panel = Some(Panel::Queue);
+        w.click("×");
+        w.wait_for("released");
+        assert!(w.app.player.queue.items.is_empty() && path().is_file());
+        std::fs::remove_file(path()).unwrap();
     }
 
     #[test]
