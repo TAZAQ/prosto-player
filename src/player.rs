@@ -1,11 +1,16 @@
 use crate::tr;
 use crate::{
+    pulse::{self, Pulse},
     queue::Queue,
     video::{self, Aspect},
 };
 use eframe::egui;
 use mpv_engine::{EndReason, Engine, PlaybackEvent, PropertyFormat, PropertyValue};
-use std::{path::PathBuf, sync::Arc, time::Instant};
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 pub struct Player {
     pub engine: Arc<Engine>,
@@ -25,6 +30,11 @@ pub struct Player {
     pub pending_toggle: Option<Instant>,
     pub last_toggle: Option<Instant>,
     pub toast: Option<(String, Instant)>,
+    pub pulse: Pulse,
+    /// Channel layout the level filter was built for.
+    metered: Option<String>,
+    /// Until then mpv may still report the previous file.
+    loaded: bool,
 }
 
 fn configured() -> mpv_engine::EngineBuilder {
@@ -56,7 +66,12 @@ impl Player {
         engine.observe("time-pos", PropertyFormat::Double)?;
         engine.observe("duration", PropertyFormat::Double)?;
         engine.observe("video-dec-params/aspect", PropertyFormat::Double)?;
+        // Levels are measured before mpv's audio buffer. The device adds about 60 ms more.
+        let buffer = engine.get_property::<f64>("audio-buffer").unwrap_or(0.2);
         Ok(Self {
+            pulse: Pulse::new(buffer + 0.06),
+            metered: None,
+            loaded: false,
             engine: Arc::new(engine),
             queue: Queue::default(),
             paused: true,
@@ -125,7 +140,12 @@ impl Player {
             ));
             return;
         };
-        let result = self.engine.load(path);
+        // The next track may have other channels. The filter is rebuilt once they are known.
+        let path = path.to_owned();
+        self.unmeter();
+        self.loaded = false;
+        self.pulse.reset();
+        let result = self.engine.load(&path);
         if self.check(result) {
             self.pending_seek = None;
             self.queue.current = Some(i);
@@ -135,6 +155,47 @@ impl Player {
             self.position = 0.;
             self.pause(false);
         }
+    }
+
+    fn unmeter(&mut self) {
+        if self.metered.take().is_some() {
+            let _ = self.engine.set_property("af", "");
+        }
+    }
+
+    /// Feeds the audio screen. Measures only while it is visible and playing.
+    pub fn animate(&mut self, ctx: &egui::Context) {
+        let shown = self.queue.current.is_some()
+            && !self.finished
+            && self.video_ratio.is_none()
+            && !ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+        if !shown {
+            self.unmeter();
+        }
+        let playing = shown && self.loaded && !self.paused;
+        let metadata = playing.then(|| self.meter()).flatten();
+        if self.pulse.advance(playing, metadata) {
+            // egui takes one 60 Hz frame off the delay. This leaves 16 ms, not a busy loop.
+            ctx.request_repaint_after(Duration::from_millis(33));
+        }
+    }
+
+    fn meter(&mut self) -> Option<String> {
+        let get = |name| self.engine.get_property::<i64>(name);
+        let layout = self.engine.get_property("audio-params/channels").ok()?;
+        if self.metered.as_ref() != Some(&layout) {
+            // The first video frame may arrive later than the audio.
+            if get("current-tracks/video/id").is_ok() {
+                return None;
+            }
+            let channels = get("audio-params/channel-count").ok()?;
+            let rate = get("audio-params/samplerate").ok()?;
+            let filter = pulse::filter(&layout, channels, rate);
+            // Without the filter the sound plays as usual and the picture stays still.
+            let _ = self.engine.command("af", &["add", &filter]);
+            self.metered = Some(layout);
+        }
+        self.engine.get_property("af-metadata/v").ok()
     }
 
     pub fn remove(&mut self, i: usize) {
@@ -283,6 +344,7 @@ impl Player {
                     _ => {}
                 },
                 PlaybackEvent::Loaded => {
+                    self.loaded = true;
                     self.video_ratio = self
                         .engine
                         .get_property::<f64>("video-dec-params/aspect")

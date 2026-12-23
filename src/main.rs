@@ -4,6 +4,7 @@ mod instance;
 mod locale;
 mod player;
 mod plugins;
+mod pulse;
 mod queue;
 mod ui;
 mod video;
@@ -238,6 +239,13 @@ impl App {
                     p.set_speed(p.speed + if key == Key::Period { 0.05 } else { -0.05 });
                 }
                 Key::Period | Key::Comma if mods.is_none() => p.step_frame(key == Key::Period),
+                // TEMPORARY, POC only: tune the picture delay by ear.
+                Key::OpenBracket | Key::CloseBracket => {
+                    let step = if key == Key::OpenBracket { -0.02 } else { 0.02 };
+                    p.pulse.delay = (p.pulse.delay + step).clamp(0., 1.);
+                    let ms = (p.pulse.delay * 1000.).round();
+                    p.notify(format!("{} {ms} ms", tr("Pulse delay", "Задержка пульса")));
+                }
                 Key::N => p.step(1),
                 Key::P => p.step(-1),
                 Key::ArrowRight | Key::ArrowLeft if !p.finished && p.queue.current.is_some() => {
@@ -264,6 +272,7 @@ impl eframe::App for App {
             self.player.add(paths, true);
         }
         self.input(ctx);
+        self.player.animate(ctx);
         let hide = self.player.video_ratio.is_some() && self.panel.is_none() && !self.player.paused;
         let timeout = Duration::from_millis(2400);
         let visible = !hide || self.last_input.elapsed() < timeout;
