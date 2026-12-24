@@ -1,14 +1,12 @@
 # Prosto Player policies
 
-## Code signing policy
+<a id="code-signing-policy"></a>
 
-The Windows releases through v0.1.10 have no Authenticode signature. Prosto Player is seeking approval from the SignPath Foundation. The following credit will apply only to releases signed under this program.
+## Release signatures
 
-> Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+### Windows
 
-[@TAZAQ](https://github.com/TAZAQ) is the sole maintainer, committer, reviewer and signing approver. The maintainer reviews external contributions before merging, uses two-factor authentication and will manually approve each signing request after checking its source tag and [GitHub Actions build](../.github/workflows/build.yml).
-
-Signing requests will cover only the player and installer built from this repository. The installer and portable ZIP also include an upstream [libmpv DLL](https://github.com/zhongfly/mpv-winbuild), which is outside the scope of our signing requests.
+The Windows installer and portable ZIP have no Authenticode signature, so Windows may show “Unknown publisher”. Both include an upstream [libmpv DLL](https://github.com/zhongfly/mpv-winbuild) that is not built from this repository.
 
 ### Linux packages and release checksums
 

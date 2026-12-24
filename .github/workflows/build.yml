@@ -112,7 +112,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" release/* --verify-tag --notes-from-tag \
-            --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/policies.md#code-signing-policy)" \
+            --notes "[Release signatures](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/policies.md#release-signatures)" \
             --title "Prosto Player $GITHUB_REF_NAME"
 
       - name: Sign checksums and publish APT from main

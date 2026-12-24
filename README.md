@@ -37,4 +37,4 @@
 [Установка](packaging/README.md) · [Горячие клавиши](docs/usage.md#управление) · [English guide](docs/usage.en.md) · [Разработка](docs/development.md) · [Бенчмарки](benchmarks/README.md) · [Лицензия MIT](LICENSE)
 
 <a id="code-signing-policy"></a><a id="privacy-policy"></a>
-[Code signing policy](docs/policies.md#code-signing-policy) · [Privacy policy](docs/policies.md#privacy-policy)
+[Release signatures](docs/policies.md#release-signatures) · [Privacy policy](docs/policies.md#privacy-policy)
